@@ -28,6 +28,8 @@ jobs:
       - run: npm ci
       # Install scripts can be blocked by npm, so generate the Prisma client explicitly.
       - run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://user:pass@localhost:5432/db
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm test
@@ -52,6 +54,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://user:pass@localhost:5432/db
       - name: Create isolated schema and write .env.test
         run: |
           schema="ci_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"

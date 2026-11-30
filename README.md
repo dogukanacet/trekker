@@ -67,7 +67,7 @@ Multi-tenant fleet and dispatch management platform. Dispatchers plan routes, as
 | Area          | Choice                                                                                                |
 | ------------- | ----------------------------------------------------------------------------------------------------- |
 | Framework     | Next.js 15 (App Router), React 19, TypeScript (strict)                                                |
-| Data          | PostgreSQL (Neon, pooled connection), Prisma 5                                                        |
+| Data          | PostgreSQL (Neon, pooled connection), Prisma 7 (pg driver adapter)                                    |
 | Auth          | Auth.js v5 (credentials, JWT sessions), bcryptjs                                                      |
 | UI            | Tailwind CSS v4, shadcn/ui on Base UI primitives, lucide-react, sonner, next-themes                   |
 | Data grid     | AG Grid Community v36                                                                                 |
@@ -115,6 +115,10 @@ Pages never talk to AG Grid directly. They pass `GridColumn<T>[]` (header, raw v
 ### Translations
 
 Messages ship as one flat JSON file (`localizations/translations.json`, `{ locale: { "Namespace.key": "text" } }`). At runtime the app merges published database overrides over that file and caches the result with `unstable_cache` and a tag; publishing calls `revalidateTag`, which is why no build is needed. Overrides can only replace existing keys or add valid new ones, and the flag that unlocks the panel (`isPlatformAdmin`) is read from the database on every action instead of the JWT.
+
+### Database access
+
+Prisma 7 talks to PostgreSQL through the `pg` driver adapter. `createPrismaClient()` (`src/lib/prisma-client.ts`) is the only place that builds a client, so the app, the scripts and the tests share one configuration (pool size, connection timeout). The generated client lives in `src/generated/prisma` and is not committed; `npm install` regenerates it. Connection settings for the CLI (migrations) are in `prisma.config.ts`.
 
 ## Live demo
 
@@ -181,7 +185,9 @@ actually get rather than a local build. Test and production deploys stay manual.
 
 All integration jobs use one Neon branch. Each CI run creates its own PostgreSQL schema
 (`ci_<run id>_<attempt>`), migrates into it and drops it afterwards, so runs execute in parallel
-without queueing and without touching each other.
+without queueing and without touching each other. The schema name travels in the `?schema=` part of
+the connection URL: migrations read it from there, and `createPrismaClient()` passes it to the driver
+adapter, which does not read that parameter itself.
 
 ### End-to-end flow
 
@@ -189,6 +195,7 @@ The suite starts a disposable demo tenant exactly like a visitor and checks:
 
 - the demo banner and role switcher
 - creating a vehicle, and rejecting a duplicate plate within the same tenant
+- listing the vehicle through the plate filter, editing it and deleting it
 - role restrictions: a dispatcher cannot open the users page, a driver only keeps dispatches
 - no critical or serious accessibility violations on the dashboard, vehicles, dispatches, users
   and audit log pages
@@ -199,7 +206,7 @@ Retries are disabled on purpose: every run consumes one demo from the per-IP rat
 ### Running the browser tests
 
 ```bash
-# against a deployed environment
+# against a deployed environment (recommended)
 E2E_BASE_URL=https://trekker-dev.vercel.app npm run e2e
 
 # locally (starts `npm run dev` itself; needs a working .env)
@@ -207,6 +214,8 @@ npm run e2e
 ```
 
 `npm run e2e:report` opens the last HTML report. In PowerShell: `$env:E2E_BASE_URL="..."; npm run e2e`.
+The first visit to every page is slow on the development server, so deployed environments are the
+reliable target.
 
 ## Security
 
@@ -216,7 +225,7 @@ npm run e2e
 - **Authentication hardening.** Constant-time-ish login (a dummy bcrypt comparison for unknown emails), normalised emails, bounded input lengths, no email enumeration, hashed single-use tokens, refresh token rotation and revocation.
 - **Headers and CSP.** `Content-Security-Policy` (no third-party scripts, no framing, restricted `connect-src` and `img-src`), `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`. Map marker icons are self-hosted so the only external origin is the OpenStreetMap tile server.
 - **Error reporting without leaks.** Sentry is configured not to collect request bodies or user info, because form posts contain passwords.
-- **Supply chain.** CI runs `npm audit` (failing on critical), Dependabot opens weekly grouped updates (major Prisma upgrades are held back until the Prisma 7 migration), install scripts are allow-listed, and workflows do not persist git credentials.
+- **Supply chain.** CI runs `npm audit` (failing on critical), Dependabot opens weekly grouped updates, install scripts are allow-listed, and workflows do not persist git credentials.
 - **Known gaps.** The CSP still allows `'unsafe-inline'` scripts and styles (Next.js inline payload, AG Grid runtime styles); a nonce-based policy is on the roadmap. Registration does not verify email addresses yet.
 
 ## Getting started
@@ -226,13 +235,15 @@ Requirements: Node.js 22.12 or newer and a PostgreSQL database (a free Neon proj
 ```bash
 git clone https://github.com/dogukanacet/trekker.git
 cd trekker
-npm install
+npm install            # also generates the Prisma client (postinstall)
 cp .env.example .env   # then fill in the values below
 npx prisma migrate dev
 npm run dev
 ```
 
 Open http://localhost:3000, register a company at `/register` (this creates a tenant, a depot and an `ADMIN` user), then explore.
+
+After changing `prisma/schema.prisma`, run `npx prisma migrate dev` and then `npx prisma generate`: since Prisma 7, `migrate dev` no longer regenerates the client.
 
 ### Environment variables
 
@@ -291,7 +302,9 @@ src/
   app/[locale]/(dashboard)/audit-log/      audit log grid, query and diff panel
   app/api/                    auth, export
   components/data-grid/       the AG Grid wrapper
+  generated/prisma/           generated Prisma client (not committed)
   lib/                        auth, permissions, export, pagination, query builders
+  lib/prisma-client.ts        the one place that builds a Prisma client (pg adapter)
   lib/translations/           catalog, validation, import/export, providers
   lib/audit/                  diffRecords (pure, tested) and writeAudit (transaction-aware)
   i18n/                       routing, request config, message loading
@@ -300,6 +313,7 @@ tests/                       integration tests (tenant isolation)
 e2e/                         Playwright specs and the accessibility helper
 .github/                     CI, release, deploy and E2E workflows, Dependabot
 prisma/schema.prisma
+prisma.config.ts             Prisma CLI configuration (connection URL, migrations path)
 scripts/mock-data.ts
 ```
 
@@ -309,7 +323,7 @@ scripts/mock-data.ts
 - **Export is capped at 5,000 rows** and silently truncated beyond that.
 - **Translation panel scope.** A key added from the panel only appears where the code references it. Languages outside the fixed pool need a deploy. Machine translations are drafts of unknown quality, so they are never published automatically.
 - **Audit log scope.** Only changes made through the app's server actions are recorded: data written by `mock:seed` is not, sign-in events are not logged yet, and there is no retention policy (the table only grows). Translation changes keep their own release history instead of being duplicated here.
-- **Browser test scope.** E2E covers the demo flow, role restrictions and one accessibility scan per page. The scan runs in the light theme on rendered pages only (open dialogs and filter popups are not scanned) and excludes the Leaflet map. List and delete flows are not covered yet.
+- **Browser test scope.** E2E covers the demo flow, vehicle create, list, edit and delete, role restrictions and one accessibility scan per page. The scan runs in the light theme on rendered pages only (open dialogs and filter popups are not scanned) and excludes the Leaflet map. The other resources' CRUD flows are not covered yet.
 - **Tenant isolation is enforced in application code.** It is covered by integration tests, but PostgreSQL row-level security is not used.
 - **Email sender.** Until a domain is verified in Resend, mail can only be delivered to the account owner's address.
 
@@ -320,5 +334,4 @@ scripts/mock-data.ts
 - Sign-in events and a retention policy for the audit log.
 - Scheduled reports (needs the export columns on the server).
 - Nonce-based CSP, email verification on registration.
-- More browser tests: list and delete flows, dialogs in the accessibility scan, dark theme.
-- Prisma 7 migration (`prisma.config.ts` and a driver adapter).
+- More browser tests: remaining CRUD flows, dialogs in the accessibility scan, dark theme.
