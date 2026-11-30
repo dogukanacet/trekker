@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import * as dispatchActions from "@/app/[locale]/(dashboard)/dispatches/actions";
 import { dispatchStatusColors } from "@/lib/status-colors";
 import { useTranslations } from "next-intl";
-import type { DispatchStatus } from "@prisma/client";
+import type { DispatchStatus } from "@/generated/prisma/client";
 
 type HistoryEntry = { id: string; status: DispatchStatus; changedAt: Date };
 

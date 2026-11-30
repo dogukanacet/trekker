@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { DispatchStatus } from "@prisma/client";
+import type { DispatchStatus } from "@/generated/prisma/client";
 import { Check, Loader2, Play } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";

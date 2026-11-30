@@ -1,10 +1,11 @@
 import { parseArgs } from "node:util";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "@/lib/prisma-client";
+
 import { seedTenantData, type SeedCounts } from "../src/lib/demo/seed-tenant-data";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 const MOCK_PREFIX = "[Mock] ";
 const MOCK_EMAIL_DOMAIN = "mock.trekker.dev";

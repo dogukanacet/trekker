@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { typography } from "@/lib/constants";
 import { dispatchStatusColors } from "@/lib/status-colors";
 import { ClipboardList, ShieldAlert } from "lucide-react";
-import type { DispatchStatus } from "@prisma/client";
+import type { DispatchStatus } from "@/generated/prisma/client";
 import type { RoleViewProps } from "@/lib/role-views";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
 

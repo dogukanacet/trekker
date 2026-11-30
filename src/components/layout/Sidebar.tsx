@@ -15,7 +15,7 @@ import {
   ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { Role } from "@prisma/client";
+import type { Role } from "@/generated/prisma/client";
 import { hasPermission, type Resource } from "@/lib/permissions";
 
 export function Sidebar({ role, isPlatformAdmin }: { role?: Role; isPlatformAdmin?: boolean }) {

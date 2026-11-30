@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import type { RouteStop } from "@prisma/client";
+import type { RouteStop } from "@/generated/prisma/client";
 
 const Map = dynamic(() => import("./RouteMap"), { ssr: false });
 

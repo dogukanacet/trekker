@@ -1,4 +1,4 @@
-import type { PrismaClient, Role } from "@prisma/client";
+import type { PrismaClient, Role } from "@/generated/prisma/client";
 
 export const DEMO_EMAIL_DOMAIN = "demo.invalid";
 

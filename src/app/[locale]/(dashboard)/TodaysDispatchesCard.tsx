@@ -6,7 +6,7 @@ import { ClipboardList } from "lucide-react";
 import { typography } from "@/lib/constants";
 import { dispatchStatusColors } from "@/lib/status-colors";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
-import type { DispatchStatus } from "@prisma/client";
+import type { DispatchStatus } from "@/generated/prisma/client";
 
 const MAX_ROWS = 10;
 

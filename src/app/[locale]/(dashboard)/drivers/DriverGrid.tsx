@@ -1,6 +1,6 @@
 "use client";
 
-import type { Driver, Depot } from "@prisma/client";
+import type { Driver, Depot } from "@/generated/prisma/client";
 import { useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { DriverActionsCell } from "@/app/[locale]/(dashboard)/drivers/DriverActionsCell";

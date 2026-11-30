@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { Role } from "@prisma/client";
+import type { Role } from "@/generated/prisma/client";
 import * as userActions from "@/app/[locale]/(dashboard)/users/actions";
 import { Button } from "@/components/ui/button";
 import {

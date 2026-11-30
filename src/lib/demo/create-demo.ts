@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import type { PrismaClient, Role } from "@prisma/client";
+import type { PrismaClient, Role } from "@/generated/prisma/client";
 import { diffRecords } from "@/lib/audit/diff";
 import { writeAudit } from "@/lib/audit/write";
 import { DEMO_COUNTS, seedTenantData } from "./seed-tenant-data";

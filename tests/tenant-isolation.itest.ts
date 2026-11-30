@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Role } from "@prisma/client";
+import type { Role } from "@/generated/prisma/client";
 import type { Action, Resource } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 

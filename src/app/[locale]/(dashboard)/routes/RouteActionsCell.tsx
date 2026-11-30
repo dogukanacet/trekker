@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { Route, Depot } from "@prisma/client";
+import type { Route, Depot } from "@/generated/prisma/client";
 import { Link } from "@/i18n/navigation";
 import * as routeActions from "@/app/[locale]/(dashboard)/routes/actions";
 import { Button } from "@/components/ui/button";

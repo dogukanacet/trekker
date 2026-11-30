@@ -1,5 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
-import type { Role } from "@prisma/client";
+import type { Role } from "@/generated/prisma/client";
 import Credentials from "next-auth/providers/credentials";
 import { getRefreshTokenExpiryMs } from "./refresh-cookie";
 

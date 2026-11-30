@@ -1,6 +1,6 @@
 "use client";
 
-import type { Vehicle, Driver, Depot } from "@prisma/client";
+import type { Vehicle, Driver, Depot } from "@/generated/prisma/client";
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Eye, ShieldAlert, Wrench, Users as UsersIcon } from "lucide-react";

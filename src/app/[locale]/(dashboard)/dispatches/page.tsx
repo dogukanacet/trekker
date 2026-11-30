@@ -11,7 +11,7 @@ import {
   getDispatchRows,
   type DispatchFilterParams,
 } from "@/app/[locale]/(dashboard)/dispatches/query";
-import type { Vehicle, Driver, Route } from "@prisma/client";
+import type { Vehicle, Driver, Route } from "@/generated/prisma/client";
 
 const DispatchesPage = async ({
   searchParams,

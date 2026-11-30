@@ -1,6 +1,6 @@
 "use client";
 
-import type { Route, Depot } from "@prisma/client";
+import type { Route, Depot } from "@/generated/prisma/client";
 import { useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { RouteActionsCell } from "@/app/[locale]/(dashboard)/routes/RouteActionsCell";

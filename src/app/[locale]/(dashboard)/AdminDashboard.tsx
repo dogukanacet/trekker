@@ -6,7 +6,7 @@ import { Truck, Users, Route as RouteIcon, ClipboardList } from "lucide-react";
 import { typography } from "@/lib/constants";
 import { RenewalRow } from "@/app/[locale]/(dashboard)/RenewalRow";
 import type { RoleViewProps } from "@/lib/role-views";
-import type { Vehicle, Driver } from "@prisma/client";
+import type { Vehicle, Driver } from "@/generated/prisma/client";
 import { TodaysDispatchesCard } from "@/app/[locale]/(dashboard)/TodaysDispatchesCard";
 
 const RENEWAL_WINDOW_DAYS = 30;
