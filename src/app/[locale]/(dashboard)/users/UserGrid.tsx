@@ -1,6 +1,6 @@
 "use client";
 
-import type { Role } from "@prisma/client";
+import type { Role } from "@/generated/prisma/client";
 import { useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { UserActionsCell } from "@/app/[locale]/(dashboard)/users/UserActionsCell";

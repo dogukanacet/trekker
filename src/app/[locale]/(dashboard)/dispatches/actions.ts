@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getLocale } from "next-intl/server";
 import { z } from "zod";
-import { DispatchStatus } from "@prisma/client";
+import { DispatchStatus } from "@/generated/prisma/client";
 import { authorize } from "@/lib/authorize";
 import { NEXT_DISPATCH_STATUS } from "@/lib/dispatch-status";
 import { diffRecords } from "@/lib/audit/diff";

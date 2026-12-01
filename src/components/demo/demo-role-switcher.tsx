@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { getSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
-import type { Role } from "@prisma/client";
+import type { Role } from "@/generated/prisma/enums";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { switchDemoRoleAction } from "@/app/[locale]/(dashboard)/demo-actions";

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fakerEN as faker } from "@faker-js/faker";
-import type { DispatchStatus, Prisma } from "@prisma/client";
+import type { DispatchStatus, Prisma } from "@/generated/prisma/client";
 
 const HOUR_MS = 60 * 60 * 1000;
 

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getLocale } from "next-intl/server";
 import { z } from "zod";
 import { authorize } from "@/lib/authorize";
-import { Role } from "@prisma/client";
+import { Role } from "@/generated/prisma/client";
 import { resend } from "@/lib/resend";
 import { generateResetToken, RESET_TOKEN_EXPIRE_MS } from "@/lib/reset-token";
 import bcrypt from "bcryptjs";

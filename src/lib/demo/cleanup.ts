@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@/generated/prisma/client";
 
 /**
  * Deletes demo tenants and everything they own, in dependency order (most FKs are RESTRICT).

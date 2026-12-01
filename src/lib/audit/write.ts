@@ -1,4 +1,4 @@
-import type { AuditAction, Prisma } from "@prisma/client";
+import type { AuditAction, Prisma } from "@/generated/prisma/client";
 import type { Resource } from "@/lib/permissions";
 import type { Changes } from "./diff";
 

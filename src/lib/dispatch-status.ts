@@ -1,4 +1,4 @@
-import type { DispatchStatus } from "@prisma/client";
+import type { DispatchStatus } from "@/generated/prisma/client";
 
 // Forward-only workflow that a driver may advance. Cancelling or reverting a dispatch
 // stays with ADMIN/DISPATCHER through the regular edit flow.

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { authorize } from "@/lib/authorize";
 import { diffRecords } from "@/lib/audit/diff";
 import { writeAudit } from "@/lib/audit/write";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 const routeSchema = z.object({
   depotId: z.string().min(1, "Depot ID is required"),

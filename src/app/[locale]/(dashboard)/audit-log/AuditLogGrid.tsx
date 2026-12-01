@@ -1,6 +1,6 @@
 "use client";
 
-import type { AuditAction } from "@prisma/client";
+import type { AuditAction } from "@/generated/prisma/client";
 import { useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import type { AuditRow } from "./query";

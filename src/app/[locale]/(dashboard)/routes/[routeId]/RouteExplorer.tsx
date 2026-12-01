@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useMemo } from "react";
-import type { RouteStop } from "@prisma/client";
+import type { RouteStop } from "@/generated/prisma/client";
 import * as routeStopActions from "@/app/[locale]/(dashboard)/routes/[routeId]/actions";
 import RouteMapLoader from "./RouteMapLoader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

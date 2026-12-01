@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { Depot } from "@prisma/client";
+import type { Depot } from "@/generated/prisma/client";
 import * as vehicleActions from "@/app/[locale]/(dashboard)/vehicles/actions";
 import { Button } from "@/components/ui/button";
 import {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Vehicle, Depot } from "@prisma/client";
+import type { Vehicle, Depot } from "@/generated/prisma/client";
 import { useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { VehicleActionsCell } from "@/app/[locale]/(dashboard)/vehicles/VehicleActionsCell";

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
-import type { RouteStop } from "@prisma/client";
+import type { RouteStop } from "@/generated/prisma/client";
 
 import L from "leaflet";
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;

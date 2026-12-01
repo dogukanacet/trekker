@@ -1,4 +1,4 @@
-import { DispatchStatus } from "@prisma/client";
+import { DispatchStatus } from "@/generated/prisma/enums";
 
 export const dispatchStatusColors: Record<DispatchStatus, string> = {
   [DispatchStatus.PLANNED]: "bg-muted text-foreground",
