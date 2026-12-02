@@ -33,7 +33,8 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm test
-      # Critical only: the remaining high finding (postcss bundled inside Next) has no fix on Next 15.
+      # Critical only. The remaining high findings have no safe fix yet: postcss bundled inside
+      # Next 15 (fixed in Next 16) and effect pulled in by the Prisma CLI (build time only).
       - run: npm audit --omit=dev --audit-level=critical
 
   integration:
