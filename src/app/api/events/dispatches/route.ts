@@ -9,6 +9,7 @@ import {
   readDispatchEvents,
   releaseConnection,
 } from "@/lib/realtime/dispatch-events";
+import { isSessionUserValid } from "@/lib/session-validity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export const maxDuration = 300;
 
 const POLL_MS = 2000;
 const HEARTBEAT_MS = 15_000;
+// DB re-check of role and demo expiry; same cadence as SessionRefresher.
+const VALIDATE_MS = 30_000;
 // Close before the platform kills the function; EventSource reconnects with Last-Event-ID.
 const MAX_LIFETIME_MS = 270_000;
 const STREAM_ID_PATTERN = /^\d+-\d+$/;
@@ -46,6 +49,11 @@ export async function GET(req: Request) {
 
   if (!hasPermission(user.role, "dispatches", "read")) {
     return new Response("Forbidden", { status: 403 });
+  }
+
+  // Reject immediately if the role changed or the demo expired since the token was issued.
+  if (!(await isSessionUserValid(user.id, user.role))) {
+    return new Response("Unauthorized", { status: 401 });
   }
 
   if (!(await passesRateLimits([["sseUser", user.id]]))) {
@@ -80,8 +88,19 @@ export async function GET(req: Request) {
         const startedAt = Date.now();
         let lastBeat = startedAt;
 
+        let lastValidated = startedAt;
+
         while (!abort.signal.aborted && Date.now() - startedAt < MAX_LIFETIME_MS) {
           if (isDemoExpired()) break;
+
+          if (Date.now() - lastValidated >= VALIDATE_MS) {
+            lastValidated = Date.now();
+            if (!(await isSessionUserValid(user.id, role))) {
+              // Tells the client to stop reconnecting; SessionRefresher then signs the user out.
+              send("event: revoked\ndata: {}\n\n");
+              break;
+            }
+          }
 
           const events = await readDispatchEvents(tenantId, cursor);
           for (const event of events) {
