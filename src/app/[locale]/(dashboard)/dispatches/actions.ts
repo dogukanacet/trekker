@@ -9,6 +9,7 @@ import { authorize } from "@/lib/authorize";
 import { NEXT_DISPATCH_STATUS } from "@/lib/dispatch-status";
 import { diffRecords } from "@/lib/audit/diff";
 import { writeAudit } from "@/lib/audit/write";
+import { publishDispatchEvent } from "@/lib/realtime/dispatch-events";
 
 const dispatchCreateSchema = z.object({
   routeId: z.string().min(1, "Route ID is required"),
@@ -64,7 +65,7 @@ export const createDispatch = async (
     };
   }
 
-  await prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     const dispatch = await tx.dispatch.create({
       data: {
         routeId: validationResult.data.routeId,
@@ -96,6 +97,14 @@ export const createDispatch = async (
         },
       ),
     });
+    return dispatch;
+  });
+
+  await publishDispatchEvent(tenantId, {
+    type: "created",
+    dispatchId: created.id,
+    status: created.status,
+    driverId: created.driverId,
   });
 
   const locale = await getLocale();
@@ -204,6 +213,14 @@ export const updateDispatch = async (
     });
   });
 
+  await publishDispatchEvent(tenantId, {
+    type: statusChanged ? "status" : "updated",
+    dispatchId,
+    status: validationResult.data.status,
+    driverId: validationResult.data.driverId,
+    prevDriverId: currentDispatch.driverId,
+  });
+
   const locale = await getLocale();
   revalidatePath(`/${locale}/dispatches`);
 
@@ -250,6 +267,12 @@ export const deleteDispatch = async (
         {},
       ),
     });
+  });
+
+  await publishDispatchEvent(tenantId, {
+    type: "deleted",
+    dispatchId,
+    driverId: before.driverId,
   });
 
   const locale = await getLocale();
@@ -312,12 +335,16 @@ export const advanceDispatchStatus = async (
       },
       data: { status: nextStatus },
     });
-    if (result.count === 0) return false;
+    if (result.count === 0) return null;
 
     await tx.dispatchStatusHistory.create({ data: { dispatchId, status: nextStatus } });
     const info = await tx.dispatch.findUnique({
       where: { id: dispatchId },
-      select: { route: { select: { name: true } }, vehicle: { select: { plate: true } } },
+      select: {
+        driverId: true,
+        route: { select: { name: true } },
+        vehicle: { select: { plate: true } },
+      },
     });
 
     await writeAudit(tx, {
@@ -329,12 +356,19 @@ export const advanceDispatchStatus = async (
       resourceLabel: info ? dispatchLabel(info.route.name, info.vehicle.plate) : undefined,
       changes: { status: { from: parsedStatus.data, to: nextStatus } },
     });
-    return true;
+    return { driverId: info?.driverId ?? "" };
   });
 
   if (!updated) {
     return { error: t("dispatchStatusConflict"), success: false };
   }
+
+  await publishDispatchEvent(tenantId, {
+    type: "status",
+    dispatchId,
+    status: nextStatus,
+    driverId: updated.driverId,
+  });
 
   const locale = await getLocale();
   revalidatePath(`/${locale}/dispatches`);
