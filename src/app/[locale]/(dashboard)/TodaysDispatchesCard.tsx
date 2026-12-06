@@ -7,6 +7,7 @@ import { typography } from "@/lib/constants";
 import { dispatchStatusColors } from "@/lib/status-colors";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
 import type { DispatchStatus } from "@/generated/prisma/client";
+import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
 
 const MAX_ROWS = 10;
 
@@ -45,6 +46,7 @@ export async function TodaysDispatchesCard({ tenantId }: { tenantId: string | un
         <CardTitle className={typography.sectionTitle}>{t("todaysDispatches")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
+        <LiveDispatchUpdates />
         {dispatches.length === 0 ? (
           <p className={typography.secondary}>{t("noTodaysDispatches")}</p>
         ) : (

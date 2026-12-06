@@ -22,6 +22,7 @@ import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/Disp
 import { useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { DispatchDetailPanel } from "./DispatchDetailPanel";
+import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
 
 type DispatchRow = Dispatch & {
   vehicle?: { plate: string } | null;
@@ -185,6 +186,7 @@ const DispatchGrid = ({
   ];
   return (
     <>
+      <LiveDispatchUpdates />
       <DataGrid<DispatchRow>
         rowData={dispatches}
         columns={columns}
