@@ -136,8 +136,38 @@ test("switching back to admin restores access", async () => {
   await expect(page).toHaveURL(/\/en\/users/);
 });
 
+test("a status change in one tab shows up live in another tab", async () => {
+  test.setTimeout(60_000);
+  const second = await page.context().newPage();
+  const inProgressRows = (p: Page) => p.locator(".ag-row").filter({ hasText: /in progress/i });
+
+  try {
+    // Wait for the stream to open, otherwise events fired before it connects are not delivered.
+    const streamOpened = page.waitForResponse((r) => r.url().includes("/api/events/dispatches"));
+    await page.goto("/en/dispatches");
+    await streamOpened;
+    await expect(page.locator(".ag-row").first()).toBeVisible();
+
+    await second.goto("/en/dispatches");
+    await expect(second.locator(".ag-row").first()).toBeVisible();
+
+    const before = await inProgressRows(page).count();
+    // The server picks the stream's start cursor right after the response headers; give it a moment.
+    await page.waitForTimeout(1000);
+
+    await second.locator(".ag-row").getByRole("button", { name: /start/i }).first().click();
+
+    // No reload on the first tab: the change arrives through SSE and router.refresh().
+    await expect(inProgressRows(page)).toHaveCount(before + 1, { timeout: 15_000 });
+  } finally {
+    await second.close();
+  }
+});
+
 test("admin pages have no serious accessibility violations", async () => {
   test.setTimeout(120_000);
+  // An open event stream never goes idle, so block it for the scan.
+  await page.route("**/api/events/dispatches", (route) => route.abort());
   const findings: string[] = [];
   for (const path of ADMIN_PAGES) {
     await page.goto(path);
