@@ -8,6 +8,7 @@ import { ClipboardList, ShieldAlert } from "lucide-react";
 import type { DispatchStatus } from "@/generated/prisma/client";
 import type { RoleViewProps } from "@/lib/role-views";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
+import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
 
 const RENEWAL_WINDOW_DAYS = 30;
 
@@ -68,6 +69,7 @@ export async function DriverDashboard({ session }: RoleViewProps) {
 
   return (
     <div className="space-y-6">
+      <LiveDispatchUpdates />
       <div>
         <h1 className={typography.pageTitle}>
           {t("welcomeDriver", { name: driver?.fullName ?? "" })}

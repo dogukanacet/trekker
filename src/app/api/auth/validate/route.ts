@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { isSessionUserValid } from "@/lib/session-validity";
 import { NextResponse } from "next/server";
 
 export async function GET() {
@@ -9,17 +9,7 @@ export async function GET() {
     return NextResponse.json({ valid: false }, { status: 401 });
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { role: true, tenant: { select: { isDemo: true, expiresAt: true } } },
-  });
-
-  if (!user || user.role !== session.user.role) {
-    return NextResponse.json({ valid: false }, { status: 401 });
-  }
-
-  // An expired demo is invalid even if the cleanup has not removed its rows yet.
-  if (user.tenant.isDemo && (!user.tenant.expiresAt || user.tenant.expiresAt <= new Date())) {
+  if (!(await isSessionUserValid(session.user.id, session.user.role))) {
     return NextResponse.json({ valid: false }, { status: 401 });
   }
 

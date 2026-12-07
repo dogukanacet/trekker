@@ -470,7 +470,8 @@
     "Common.nextPage": "Next page",
     "Common.lastPage": "Last page",
     "Common.edit": "Edit",
-    "Dashboard.viewDetails": "View {name}"
+    "Dashboard.viewDetails": "View {name}",
+    "Dispatches.liveUpdated": "Dispatch list updated"
   },
   "tr": {
     "Auth.activateAccountDescription": "Trekker'a hoş geldin! Devam etmek için bir şifre belirle.",
@@ -943,6 +944,7 @@
     "Common.nextPage": "Sonraki sayfa",
     "Common.lastPage": "Son sayfa",
     "Common.edit": "Düzenle",
-    "Dashboard.viewDetails": "{name} kaydını göster"
+    "Dashboard.viewDetails": "{name} kaydını göster",
+    "Dispatches.liveUpdated": "Sevk listesi güncellendi"
   }
 }
