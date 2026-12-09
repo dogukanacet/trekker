@@ -22,11 +22,12 @@ Multi-tenant fleet and dispatch management platform. Dispatchers plan routes, as
 - **Multi-tenant by design.** Every query is scoped by tenant, every server action is authorized, and ids from the client are never trusted (IDOR checks on all mutations).
 - **Role-based access control in three layers:** middleware route protection, `authorize()` in every server action, and UI that only shows what a role can do. Roles: `ADMIN`, `DISPATCHER`, `DRIVER`.
 - **Real token lifecycle.** Short-lived access token plus a database-backed, rotating refresh token. Changing a user's role revokes their refresh tokens and logs them out within seconds.
+- **Live dispatch updates.** A status change, create or delete shows up on other open screens without a reload, through Server-Sent Events backed by Redis Streams. Tenant and role come from the session only, only identifiers travel over the wire, and the stream closes when a role changes or a demo expires.
 - **One generic data grid.** AG Grid is fully encapsulated behind a small `DataGrid` component: filters, sorting and pagination live in the URL and run on the server (Prisma), so every list page is shareable, bookmarkable and secure.
 - **One export endpoint.** CSV and PDF export for every list, reusing the grid's own columns and the page's own query, so exports always match what the user sees and can never leak more than the page does.
 - **Audit trail.** Every create, update, delete, status change, role change and invitation is recorded in the same database transaction as the change itself, so the log can never disagree with the data. Admins browse it in a filterable, exportable grid with a before/after diff per entry.
 - **Tested tenant isolation.** An integration suite of 32 tests runs the real server actions against a separate database and asserts one invariant: nothing in tenant A changes when tenant B acts. 23 attack scenarios (cross-tenant ids on every mutation), read isolation and role checks run on every push.
-- **Tested end to end.** Every release runs browser tests (Playwright) against the freshly deployed development site: the live demo flow, role restrictions and an axe-core accessibility scan of the login page and every admin page.
+- **Tested end to end.** Every release runs browser tests (Playwright) against the freshly deployed development site: the live demo flow, role restrictions, live updates across two tabs and an axe-core accessibility scan of the login page and every admin page.
 - **Content management without a redeploy.** A platform-admin panel edits, validates, publishes and rolls back translations at runtime, and can machine-translate with a free service.
 - **Internationalization.** Turkish and English out of the box, locale-prefixed URLs, languages that can be switched on from the panel.
 
@@ -38,6 +39,7 @@ Multi-tenant fleet and dispatch management platform. Dispatchers plan routes, as
 - Route detail page with a Leaflet map, total distance (haversine) and an estimated duration.
 - Dispatch status history: every change is recorded and shown as a timeline in the expandable row.
 - One-click status advance (planned, in progress, completed) for drivers, dispatchers and admins. Drivers can only move their own dispatches forward; cancelling and reverting stay with managers.
+- Live updates: dispatch changes appear within a few seconds on the dispatches grid, today's dispatches on the dashboard and the driver dashboard of other open tabs. Drivers only receive events of their own dispatches.
 - Dashboards per role: KPIs, upcoming insurance, inspection and licence renewals with quick edit, today's dispatches.
 
 ### Accounts and security
@@ -76,6 +78,7 @@ Multi-tenant fleet and dispatch management platform. Dispatchers plan routes, as
 | Validation    | Zod 4, `@formatjs/icu-messageformat-parser`                                                           |
 | Email         | Resend                                                                                                |
 | Export        | jsPDF and jspdf-autotable (embedded DejaVu Sans for Turkish characters)                               |
+| Live updates  | Server-Sent Events, Upstash Redis Streams                                                             |
 | Observability | Sentry                                                                                                |
 | Security      | Upstash Redis rate limiting, Content-Security-Policy and security headers, Dependabot                 |
 | Tooling       | Vitest, Playwright, axe-core, GitHub Actions, ESLint 9 (flat config), Prettier, Husky and lint-staged |
@@ -91,7 +94,9 @@ flowchart LR
   A -->|"change + audit row<br/>one transaction"| DB[("Neon PostgreSQL<br/>Prisma")]
   P --> DB
   X --> DB
-  A -.-> RL["Upstash Redis<br/>rate limits"]
+  A -.-> RL["Upstash Redis<br/>rate limits, event streams"]
+  B -->|SSE| EV["GET /api/events/dispatches<br/>session check, tenant stream"]
+  EV -.-> RL
   A -.-> EM["Resend<br/>email"]
   B -.->|"/monitoring tunnel"| S["Sentry"]
 ```
@@ -111,6 +116,14 @@ Pages never talk to AG Grid directly. They pass `GridColumn<T>[]` (header, raw v
 ### Audit log
 
 `writeAudit()` takes the transaction client, so each server action writes the change and its log row in one `$transaction`: either both exist or neither does. Actions read the record first (scoped to the tenant, which also guards against IDOR), compute a diff with the pure, unit-tested `diffRecords()` and skip the log row when nothing changed. `actorEmail` and `resourceLabel` are stored as copies and `actorId` is `SET NULL` on user deletion, so history survives deletions. The `/audit-log` page is ADMIN-only (`auditLog: ["read"]` in `permissions.ts`), checked in the middleware and again on the page, and its query takes a required `tenantId` so a missing tenant can never widen the result.
+
+### Live updates
+
+Dispatch screens refresh themselves through Server-Sent Events. After a server action has committed its transaction, it appends a small event (type, dispatch id, status, driver id) to a per-tenant Redis Stream. Publishing is best effort: a failed publish is logged and never fails the action. `GET /api/events/dispatches` is a Node route handler that takes tenant and role from the session only, reads the tenant's stream with `XREAD` every two seconds and forwards the events. Only the type, the dispatch id and the status reach the browser, which then calls `router.refresh()`, so the data itself still comes through the normal tenant-scoped page queries. Drivers only receive events of their own dispatches, including ones that were just reassigned away from them.
+
+A serverless function cannot hold a connection forever, so the stream closes itself after 270 seconds, below Vercel's 300-second limit, and `EventSource` reconnects with `Last-Event-ID` (the Redis stream id), which replays everything published in between. When the stream opens and every 30 seconds afterwards, a check shared with `/api/auth/validate` (`isSessionUserValid`) compares the role in the token with the database and rejects expired demos; a mismatch ends the stream with a `revoked` event. Each tenant is limited to 20 open streams and each user to 20 connection attempts per minute. The client component (`LiveDispatchUpdates`) closes the stream in hidden tabs, retries with backoff after permanent errors and announces updates through a polite `aria-live` region.
+
+Redis Streams were chosen over Pub/Sub because the REST API cannot subscribe and Pub/Sub keeps no history, which would lose events between reconnects. Postgres `LISTEN/NOTIFY` was ruled out because Neon's pooled connections do not support it and serverless functions cannot keep a dedicated connection open.
 
 ### Translations
 
@@ -166,13 +179,13 @@ Database migrations are applied during each deploy, so they are written to be ba
 
 ## Testing
 
-| Layer             | Tooling                             | What it covers                                                              |
-| ----------------- | ----------------------------------- | --------------------------------------------------------------------------- |
-| Static checks     | ESLint, `tsc --noEmit`, `npm audit` | Lint, strict types, critical dependency advisories                          |
-| Unit tests        | Vitest                              | Pure logic such as the demo ticket, email helpers and audit diffs           |
-| Integration tests | Vitest + real PostgreSQL (Neon)     | Tenant isolation (cross-tenant ids on every mutation), demo seeding/cleanup |
-| End-to-end tests  | Playwright (Chromium)               | The live demo flow against a deployed environment                           |
-| Accessibility     | axe-core (WCAG 2.0/2.1 A and AA)    | Login and admin pages; critical and serious violations fail the run         |
+| Layer             | Tooling                             | What it covers                                                                                                                       |
+| ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Static checks     | ESLint, `tsc --noEmit`, `npm audit` | Lint, strict types, critical dependency advisories                                                                                   |
+| Unit tests        | Vitest                              | Pure logic such as the demo ticket, email helpers, audit diffs and live event filtering                                              |
+| Integration tests | Vitest + real PostgreSQL (Neon)     | Tenant isolation (cross-tenant ids on every mutation), demo seeding/cleanup, session validity and access control of the event stream |
+| End-to-end tests  | Playwright (Chromium)               | The live demo flow and live updates across tabs against a deployed environment                                                       |
+| Accessibility     | axe-core (WCAG 2.0/2.1 A and AA)    | Login and admin pages; critical and serious violations fail the run                                                                  |
 
 ### Pipeline order
 
@@ -197,6 +210,7 @@ The suite starts a disposable demo tenant exactly like a visitor and checks:
 - creating a vehicle, and rejecting a duplicate plate within the same tenant
 - listing the vehicle through the plate filter, editing it and deleting it
 - role restrictions: a dispatcher cannot open the users page, a driver only keeps dispatches
+- a status change made in one tab appears in a second tab without a reload
 - no critical or serious accessibility violations on the dashboard, vehicles, dispatches, users
   and audit log pages
 
@@ -222,6 +236,7 @@ reliable target.
 - **Tenant isolation.** Every query and mutation is scoped by `tenantId` from the session, never from the client. Records are read tenant-scoped before they are changed (IDOR guard), and vehicle plates are unique per tenant (`@@unique([tenantId, plate])`), so one company can never see or block another's data.
 - **Integration tests against a real database.** `tests/tenant-isolation.itest.ts` (32 tests) calls the real server actions on a dedicated Neon branch with a mocked session. Guards make sure a test cannot pass vacuously (for example by failing validation instead of reaching the tenant check). Run them with `npm run test:integration`.
 - **Rate limiting.** Sliding-window limits (Upstash Redis) on login (per account and IP), forgot password, registration and password reset. They run inside `authorize()`, so the raw `/api/auth` endpoint is covered too. If Redis is unreachable the limiter fails open, so an outage cannot lock everyone out.
+- **Live stream access.** The event stream authenticates from the session only, rejects expired demos and roles without read access to dispatches, re-checks the role and the demo expiry against the database every 30 seconds, filters events per driver on the server and caps concurrent streams per tenant. The event payload contains identifiers only.
 - **Authentication hardening.** Constant-time-ish login (a dummy bcrypt comparison for unknown emails), normalised emails, bounded input lengths, no email enumeration, hashed single-use tokens, refresh token rotation and revocation.
 - **Headers and CSP.** `Content-Security-Policy` (no third-party scripts, no framing, restricted `connect-src` and `img-src`), `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`. Map marker icons are self-hosted so the only external origin is the OpenStreetMap tile server.
 - **Error reporting without leaks.** Sentry is configured not to collect request bodies or user info, because form posts contain passwords.
@@ -247,19 +262,19 @@ After changing `prisma/schema.prisma`, run `npx prisma migrate dev` and then `np
 
 ### Environment variables
 
-| Variable                                             | Required  | Purpose                                                   |
-| ---------------------------------------------------- | --------- | --------------------------------------------------------- |
-| `DATABASE_URL`                                       | yes       | PostgreSQL connection string (use the pooled one on Neon) |
-| `AUTH_SECRET`                                        | yes       | Auth.js secret (`npx auth secret`)                        |
-| `AUTH_URL`                                           | yes       | Base URL of the app, also used in email links             |
-| `ACCESS_TOKEN_EXPIRE_MS`                             | yes       | Access token lifetime (for example `1800000`)             |
-| `REFRESH_TOKEN_EXPIRE_MS`                            | yes       | Refresh token lifetime                                    |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no        | Rate limiting (without them limits are skipped)           |
-| `RESEND_API_KEY`                                     | for email | Invitation and password reset emails                      |
-| `GEMINI_API_KEY`, `GEMINI_MODEL`                     | no        | Machine translation with Gemini                           |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`      | no        | Machine translation with Cloudflare Workers AI            |
-| `MYMEMORY_EMAIL`                                     | no        | Raises the MyMemory free daily limit                      |
-| `TRANSLATION_PROVIDER`                               | no        | Force `gemini`, `cloudflare` or `mymemory` as the default |
+| Variable                                             | Required  | Purpose                                                                                                    |
+| ---------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                       | yes       | PostgreSQL connection string (use the pooled one on Neon)                                                  |
+| `AUTH_SECRET`                                        | yes       | Auth.js secret (`npx auth secret`)                                                                         |
+| `AUTH_URL`                                           | yes       | Base URL of the app, also used in email links                                                              |
+| `ACCESS_TOKEN_EXPIRE_MS`                             | yes       | Access token lifetime (for example `1800000`)                                                              |
+| `REFRESH_TOKEN_EXPIRE_MS`                            | yes       | Refresh token lifetime                                                                                     |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | no        | Rate limiting and live dispatch updates (without them limits are skipped and the event stream answers 503) |
+| `RESEND_API_KEY`                                     | for email | Invitation and password reset emails                                                                       |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`                     | no        | Machine translation with Gemini                                                                            |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`      | no        | Machine translation with Cloudflare Workers AI                                                             |
+| `MYMEMORY_EMAIL`                                     | no        | Raises the MyMemory free daily limit                                                                       |
+| `TRANSLATION_PROVIDER`                               | no        | Force `gemini`, `cloudflare` or `mymemory` as the default                                                  |
 
 Sentry variables are only needed if you want error reporting.
 
@@ -270,6 +285,8 @@ The translation panel is not reachable through any role. Set the flag yourself, 
 ### Running the integration tests
 
 Create a separate database (a Neon branch works), put `DATABASE_URL="..."` and `INTEGRATION_TEST_DB=1` in `.env.test`, then run `npm run test:db:migrate` followed by `npm run test:integration`. The setup refuses to run without the flag, so the suite can never touch a real database by accident. CI does the same with a repository secret, in a schema of its own per run (see Testing).
+
+`tests/dispatch-events.itest.ts` checks event isolation, cursor resumption and the connection cap against a real Upstash database. It is skipped unless `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set in the shell (not in `.env.test`, where they would switch rate limiting on for every other test), so CI does not run it.
 
 ### Demo data
 
@@ -300,16 +317,19 @@ src/
                               (query.ts, page.tsx, Grid, actions.ts, dialogs)
   app/[locale]/(dashboard)/translations/   translation panel
   app/[locale]/(dashboard)/audit-log/      audit log grid, query and diff panel
-  app/api/                    auth, export
+  app/api/                    auth, export, events (SSE)
   components/data-grid/       the AG Grid wrapper
+  components/live-dispatch-updates.tsx   client side of the live updates
   generated/prisma/           generated Prisma client (not committed)
   lib/                        auth, permissions, export, pagination, query builders
   lib/prisma-client.ts        the one place that builds a Prisma client (pg adapter)
+  lib/session-validity.ts     session check shared by /api/auth/validate and the event stream
+  lib/realtime/               dispatch event publisher and reader (Redis Streams)
   lib/translations/           catalog, validation, import/export, providers
   lib/audit/                  diffRecords (pure, tested) and writeAudit (transaction-aware)
   i18n/                       routing, request config, message loading
 localizations/translations.json
-tests/                       integration tests (tenant isolation)
+tests/                       integration tests (tenant isolation, session validity, event stream)
 e2e/                         Playwright specs and the accessibility helper
 .github/                     CI, release, deploy and E2E workflows, Dependabot
 prisma/schema.prisma
@@ -323,7 +343,11 @@ scripts/mock-data.ts
 - **Export is capped at 5,000 rows** and silently truncated beyond that.
 - **Translation panel scope.** A key added from the panel only appears where the code references it. Languages outside the fixed pool need a deploy. Machine translations are drafts of unknown quality, so they are never published automatically.
 - **Audit log scope.** Only changes made through the app's server actions are recorded: data written by `mock:seed` is not, sign-in events are not logged yet, and there is no retention policy (the table only grows). Translation changes keep their own release history instead of being duplicated here.
-- **Browser test scope.** E2E covers the demo flow, vehicle create, list, edit and delete, role restrictions and one accessibility scan per page. The scan runs in the light theme on rendered pages only (open dialogs and filter popups are not scanned) and excludes the Leaflet map. The other resources' CRUD flows are not covered yet.
+- **Browser test scope.** E2E covers the demo flow, vehicle create, list, edit and delete, role restrictions, live updates across two tabs and one accessibility scan per page. The scan runs in the light theme on rendered pages only (open dialogs and filter popups are not scanned), excludes the Leaflet map and blocks the live event stream while it runs. The other resources' CRUD flows are not covered yet.
+- **Live updates are near real time, not instant.** The server polls the Redis Stream every two seconds, so a change shows up after two to three seconds. Each open tab costs one Upstash command per poll; push-based delivery would reduce that.
+- **A stream lives about 4.5 minutes.** The browser reconnects by itself and missed events are replayed from Redis, which keeps the last 500 events per tenant and expires them 48 hours after the last event. A tab that was hidden or offline for longer refreshes once when it reconnects.
+- **Publishing is best effort.** If Redis is unreachable when an action commits, the change is saved but other tabs only see it after their next navigation or refresh. Without Redis configured the stream answers 503 and the pages simply do not update themselves.
+- **Only dispatches are live.** Other resources (vehicles, routes, users) still need a reload to show changes made elsewhere.
 - **Tenant isolation is enforced in application code.** It is covered by integration tests, but PostgreSQL row-level security is not used.
 - **Email sender.** Until a domain is verified in Resend, mail can only be delivered to the account owner's address.
 
@@ -334,4 +358,5 @@ scripts/mock-data.ts
 - Sign-in events and a retention policy for the audit log.
 - Scheduled reports (needs the export columns on the server).
 - Nonce-based CSP, email verification on registration.
+- Push-based live updates (instead of polling) and live updates for the other resources.
 - More browser tests: remaining CRUD flows, dialogs in the accessibility scan, dark theme.
