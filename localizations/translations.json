@@ -471,7 +471,8 @@
     "Common.lastPage": "Last page",
     "Common.edit": "Edit",
     "Dashboard.viewDetails": "View {name}",
-    "Dispatches.liveUpdated": "Dispatch list updated"
+    "Dispatches.liveUpdated": "Dispatch list updated",
+    "Depots.timezone": "Time zone"
   },
   "tr": {
     "Auth.activateAccountDescription": "Trekker'a hoş geldin! Devam etmek için bir şifre belirle.",
@@ -945,6 +946,7 @@
     "Common.lastPage": "Son sayfa",
     "Common.edit": "Düzenle",
     "Dashboard.viewDetails": "{name} kaydını göster",
-    "Dispatches.liveUpdated": "Sevk listesi güncellendi"
+    "Dispatches.liveUpdated": "Sevk listesi güncellendi",
+    "Depots.timezone": "Saat dilimi"
   }
 }

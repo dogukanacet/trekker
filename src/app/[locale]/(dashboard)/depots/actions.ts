@@ -7,9 +7,11 @@ import { z } from "zod";
 import { authorize } from "@/lib/authorize";
 import { diffRecords } from "@/lib/audit/diff";
 import { writeAudit } from "@/lib/audit/write";
+import { isValidTimezone } from "@/lib/depot-time";
 
 const depotSchema = z.object({
   name: z.string().min(1, "Name is required"),
+  timezone: z.string().refine(isValidTimezone, "Invalid time zone"),
 });
 
 export const createDepot = async (
@@ -21,7 +23,8 @@ export const createDepot = async (
   const { t, tenantId, userId, email } = checkAuth;
 
   const name = data.get("name") as string;
-  const validationResult = depotSchema.safeParse({ name });
+  const timezone = data.get("timezone") as string;
+  const validationResult = depotSchema.safeParse({ name, timezone });
 
   if (!validationResult.success) {
     const errorMessages = validationResult.error.issues.map((err) => err.message).join(", ");
@@ -30,7 +33,11 @@ export const createDepot = async (
 
   await prisma.$transaction(async (tx) => {
     const created = await tx.depot.create({
-      data: { name: validationResult.data.name, tenantId },
+      data: {
+        name: validationResult.data.name,
+        timezone: validationResult.data.timezone,
+        tenantId,
+      },
     });
 
     await writeAudit(tx, {
@@ -40,7 +47,7 @@ export const createDepot = async (
       resource: "depots",
       resourceId: created.id,
       resourceLabel: created.name,
-      changes: diffRecords({}, { name: created.name }),
+      changes: diffRecords({}, { name: created.name, timezone: created.timezone }),
     });
   });
 
@@ -60,7 +67,8 @@ export const updateDepot = async (
   const { t, tenantId, userId, email } = checkAuth;
 
   const name = data.get("name") as string;
-  const validationResult = depotSchema.safeParse({ name });
+  const timezone = data.get("timezone") as string;
+  const validationResult = depotSchema.safeParse({ name, timezone });
 
   if (!validationResult.success) {
     const errorMessages = validationResult.error.issues.map((err) => err.message).join(", ");
@@ -75,7 +83,7 @@ export const updateDepot = async (
   await prisma.$transaction(async (tx) => {
     const after = await tx.depot.update({
       where: { id: depotId },
-      data: { name: validationResult.data.name },
+      data: { name: validationResult.data.name, timezone: validationResult.data.timezone },
     });
 
     await writeAudit(tx, {
@@ -85,12 +93,17 @@ export const updateDepot = async (
       resource: "depots",
       resourceId: depotId,
       resourceLabel: after.name,
-      changes: diffRecords({ name: before.name }, { name: after.name }),
+      changes: diffRecords(
+        { name: before.name, timezone: before.timezone },
+        { name: after.name, timezone: after.timezone },
+      ),
     });
   });
 
   const locale = await getLocale();
   revalidatePath(`/${locale}/depots`);
+  // "Today" on the dashboards depends on the depot's time zone.
+  revalidatePath(`/${locale}`);
 
   return { error: null, success: true };
 };
@@ -127,7 +140,7 @@ export const deleteDepot = async (
       resource: "depots",
       resourceId: depotId,
       resourceLabel: depot.name,
-      changes: diffRecords({ name: depot.name }, {}),
+      changes: diffRecords({ name: depot.name, timezone: depot.timezone }, {}),
     });
   });
 

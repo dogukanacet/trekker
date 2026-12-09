@@ -7,13 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTranslations } from "next-intl";
+import { useBrowserTimezone } from "@/lib/use-browser-timezone";
 
 export function RegisterForm() {
   const t = useTranslations("Auth");
   const [state, formAction, isPending] = useActionState(registerAction, { error: null });
+  const timezone = useBrowserTimezone();
 
   return (
     <form action={formAction} className="space-y-4">
+      {/* Becomes the time zone of the first depot; the server falls back to a default if it is missing. */}
+      <input type="hidden" name="timezone" value={timezone} />
       <div className="space-y-2">
         <Label htmlFor="companyName">{t("companyName")}</Label>
         <Input id="companyName" name="companyName" required />
