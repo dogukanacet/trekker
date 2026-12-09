@@ -5,9 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClipboardList } from "lucide-react";
 import { typography } from "@/lib/constants";
 import { dispatchStatusColors } from "@/lib/status-colors";
+import { dispatchDayWhere } from "@/lib/dispatch-day";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
-import type { DispatchStatus } from "@/generated/prisma/client";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
+import type { DispatchStatus } from "@/generated/prisma/client";
 
 const MAX_ROWS = 10;
 
@@ -25,16 +26,9 @@ export async function TodaysDispatchesCard({ tenantId }: { tenantId: string | un
     CANCELLED: dt("cancelled"),
   };
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const startOfTomorrow = new Date(startOfToday);
-  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
-
+  // "Today" is evaluated in the time zone of each dispatch's depot.
   const dispatches = await prisma.dispatch.findMany({
-    where: {
-      date: { gte: startOfToday, lt: startOfTomorrow },
-      vehicle: { depot: { tenantId } },
-    },
+    where: await dispatchDayWhere(tenantId, "today"),
     include: { vehicle: true, driver: true, route: true },
     orderBy: { date: "asc" },
     take: MAX_ROWS,

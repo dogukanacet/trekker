@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Link } from "@/i18n/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { typography } from "@/lib/constants";
 import { dispatchStatusColors } from "@/lib/status-colors";
@@ -9,15 +9,19 @@ import type { DispatchStatus } from "@/generated/prisma/client";
 import type { RoleViewProps } from "@/lib/role-views";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
+import { dispatchDayWhere } from "@/lib/dispatch-day";
+import { formatDateInTimezone } from "@/lib/depot-time";
 
 const RENEWAL_WINDOW_DAYS = 30;
 
 export async function DriverDashboard({ session }: RoleViewProps) {
   const driverId = session?.user?.driverId ?? null;
+  const tenantId = session?.user?.tenantId;
+  const locale = await getLocale();
   const t = await getTranslations("Dashboard");
   const dt = await getTranslations("Dispatches");
 
-  if (!driverId) {
+  if (!driverId || !tenantId) {
     return (
       <div className="space-y-6">
         <h1 className={typography.pageTitle}>{t("title")}</h1>
@@ -37,21 +41,22 @@ export async function DriverDashboard({ session }: RoleViewProps) {
     CANCELLED: dt("cancelled"),
   };
 
+  // The licence expiry is a plain calendar date without a time zone, so it keeps using the server's day.
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const startOfTomorrow = new Date(startOfToday);
-  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
 
+  // "Today" and "upcoming" are evaluated in the time zone of each dispatch's depot.
+  const depotZone = { select: { timezone: true } };
   const [driver, todaysDispatches, upcomingDispatches] = await Promise.all([
     prisma.driver.findUnique({ where: { id: driverId } }),
     prisma.dispatch.findMany({
-      where: { driverId, date: { gte: startOfToday, lt: startOfTomorrow } },
+      where: { AND: [await dispatchDayWhere(tenantId, "today"), { driverId }] },
       include: { vehicle: true, route: true },
       orderBy: { date: "asc" },
     }),
     prisma.dispatch.findMany({
-      where: { driverId, date: { gte: startOfTomorrow } },
-      include: { vehicle: true, route: true },
+      where: { AND: [await dispatchDayWhere(tenantId, "upcoming"), { driverId }] },
+      include: { vehicle: { include: { depot: depotZone } }, route: true },
       orderBy: { date: "asc" },
       take: 5,
     }),
@@ -135,7 +140,12 @@ export async function DriverDashboard({ session }: RoleViewProps) {
                     <div>
                       <p className="text-sm font-medium">{dispatch.route?.name}</p>
                       <p className={typography.secondary}>
-                        {dispatch.vehicle?.plate} — {new Date(dispatch.date).toLocaleDateString()}
+                        {dispatch.vehicle.plate} —{" "}
+                        {formatDateInTimezone(
+                          dispatch.date,
+                          dispatch.vehicle.depot.timezone,
+                          locale,
+                        )}
                       </p>
                     </div>
                   </div>
