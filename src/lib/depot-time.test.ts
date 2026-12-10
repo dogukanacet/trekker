@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildDispatchDayFilter, getDayRange, isValidTimezone } from "./depot-time";
+import {
+  buildDispatchDayFilter,
+  formatDateTimeInTimezone,
+  getDayRange,
+  isValidTimezone,
+} from "./depot-time";
 
 const iso = (date: Date) => date.toISOString();
 
@@ -38,6 +43,25 @@ describe("getDayRange", () => {
     const { start, end } = getDayRange("Europe/Berlin", new Date("2026-10-25T12:00:00Z"));
     expect(iso(start)).toBe("2026-10-24T22:00:00.000Z");
     expect(iso(end)).toBe("2026-10-25T23:00:00.000Z");
+  });
+});
+
+describe("formatDateTimeInTimezone", () => {
+  // 22:30 UTC on Dec 8 is already 01:30 on Dec 9 in Istanbul (UTC+3).
+  const instant = new Date("2026-12-08T22:30:00Z");
+
+  it("shows the wall-clock date and time of the given zone", () => {
+    const istanbul = formatDateTimeInTimezone(instant, "Europe/Istanbul", "en-GB");
+    expect(istanbul).toContain("09/12/2026");
+    expect(istanbul).toContain("01:30");
+
+    const utc = formatDateTimeInTimezone(instant, "UTC", "en-GB");
+    expect(utc).toContain("08/12/2026");
+    expect(utc).toContain("22:30");
+  });
+
+  it("differs between depots in different zones for the same instant", () => {
+    expect(formatDateTimeInTimezone(instant, "America/New_York", "en-GB")).toContain("17:30");
   });
 });
 

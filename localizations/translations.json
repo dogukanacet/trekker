@@ -472,7 +472,8 @@
     "Common.edit": "Edit",
     "Dashboard.viewDetails": "View {name}",
     "Dispatches.liveUpdated": "Dispatch list updated",
-    "Depots.timezone": "Time zone"
+    "Depots.timezone": "Time zone",
+    "Dispatches.depot": "Depot"
   },
   "tr": {
     "Auth.activateAccountDescription": "Trekker'a hoş geldin! Devam etmek için bir şifre belirle.",
@@ -947,6 +948,7 @@
     "Common.edit": "Düzenle",
     "Dashboard.viewDetails": "{name} kaydını göster",
     "Dispatches.liveUpdated": "Sevk listesi güncellendi",
-    "Depots.timezone": "Saat dilimi"
+    "Depots.timezone": "Saat dilimi",
+    "Dispatches.depot": "Depo"
   }
 }

@@ -94,6 +94,18 @@ export function formatDateInTimezone(date: Date, timezone: string, locale: strin
   }).format(date);
 }
 
+// Date and time on the wall clock of the given time zone; the hour cycle (12/24h) follows the locale.
+export function formatDateTimeInTimezone(date: Date, timezone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 export type DepotZone = { id: string; timezone: string };
 export type DispatchDayRange = "today" | "upcoming";
 

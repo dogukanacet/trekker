@@ -19,13 +19,14 @@ import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { EditDispatchDialog } from "@/app/[locale]/(dashboard)/dispatches/EditDispatchDialog";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { DispatchDetailPanel } from "./DispatchDetailPanel";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
+import { formatDateTimeInTimezone } from "@/lib/depot-time";
 
 type DispatchRow = Dispatch & {
-  vehicle?: { plate: string } | null;
+  vehicle?: { plate: string; depot?: { name: string; timezone: string } | null } | null;
   driver?: { fullName: string } | null;
   route?: { name: string } | null;
 };
@@ -49,6 +50,7 @@ const DispatchGrid = ({
 }) => {
   const t = useTranslations("Dispatches");
   const common = useTranslations("Common");
+  const locale = useLocale();
   const [editingRow, setEditingRow] = useState<DispatchRow | null>(null);
   const [rowToDelete, setRowToDelete] = useState<DispatchRow | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -74,6 +76,15 @@ const DispatchGrid = ({
     { value: "COMPLETED", label: t("completed") },
     { value: "CANCELLED", label: t("cancelled") },
   ];
+
+  // Date and time are shown on the wall clock of the dispatch's depot, not of the viewer's browser.
+  // Rows from the export endpoint carry the date as an ISO string, hence the Date conversion.
+  const formatDispatchDateTime = (row: DispatchRow) => {
+    if (!row.date) return common("notAvailable");
+    const date = new Date(row.date);
+    const timezone = row.vehicle?.depot?.timezone;
+    return timezone ? formatDateTimeInTimezone(date, timezone, locale) : date.toLocaleString();
+  };
 
   // One actions column: managers get edit/delete, anyone allowed to change status gets the advance button.
   const actionColumns: GridColumn<DispatchRow>[] =
@@ -150,6 +161,17 @@ const DispatchGrid = ({
       },
     },
     {
+      colId: "depotName",
+      header: t("depot"),
+      value: (row) => row.vehicle?.depot?.name ?? common("notAvailable"),
+      filter: "text",
+      filterParams: {
+        placeholder: t("depot"),
+        applyLabel: common("apply"),
+        clearLabel: common("clear"),
+      },
+    },
+    {
       colId: "status",
       header: t("status"),
       value: (row) => row.status,
@@ -172,6 +194,8 @@ const DispatchGrid = ({
       colId: "date",
       header: t("date"),
       value: (row) => row.date,
+      // Same text in the export as on screen.
+      exportValue: formatDispatchDateTime,
       filter: "dateRange",
       filterParams: {
         fromLabel: common("startDate"),
@@ -179,8 +203,7 @@ const DispatchGrid = ({
         applyLabel: common("apply"),
         clearLabel: common("clear"),
       },
-      render: (row) =>
-        row.date ? new Date(row.date).toLocaleDateString() : common("notAvailable"),
+      render: formatDispatchDateTime,
     },
     ...actionColumns,
   ];
