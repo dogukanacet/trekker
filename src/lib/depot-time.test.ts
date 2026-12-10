@@ -63,6 +63,11 @@ describe("formatDateTimeInTimezone", () => {
   it("differs between depots in different zones for the same instant", () => {
     expect(formatDateTimeInTimezone(instant, "America/New_York", "en-GB")).toContain("17:30");
   });
+
+  it("appends a short zone name so the time is unambiguous", () => {
+    expect(formatDateTimeInTimezone(instant, "Europe/Istanbul", "en-GB")).toMatch(/(GMT|UTC)\+3/);
+    expect(formatDateTimeInTimezone(instant, "Europe/Istanbul", "tr")).toMatch(/(GMT|UTC)\+3/);
+  });
 });
 
 describe("isValidTimezone", () => {

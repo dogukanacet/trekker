@@ -18,7 +18,7 @@ export const dispatchSortKeys = {
   vehiclePlate: ["vehicle", "plate"],
   driverName: ["driver", "fullName"],
   routeName: ["route", "name"],
-  depotName: ["vehicle", "depot", "name"],
+  depotId: ["vehicle", "depot", "name"],
 } as const;
 
 export type DispatchFilterParams = SearchParamsFromFilters<typeof dispatchFilters>;
@@ -31,18 +31,31 @@ export type DispatchScope = {
   driverId: string | null | undefined;
 };
 
+const MAX_DEPOT_FILTER_IDS = 100;
+
+// The multiselect filter may arrive comma-separated or as repeated parameters; accept both.
+function parseIdList(value: string | string[] | undefined): string[] {
+  const raw = Array.isArray(value) ? value : value ? [value] : [];
+  return raw
+    .flatMap((item) => item.split(","))
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, MAX_DEPOT_FILTER_IDS);
+}
+
 export function buildDispatchWhere(
   params: QueryParams,
   scope: DispatchScope,
 ): Prisma.DispatchWhereInput {
-  const { depotId, depotName, vehiclePlate, driverName, routeName } = params;
+  const { vehiclePlate, driverName, routeName } = params;
+  const depotIds = parseIdList(params.depotId as string | string[] | undefined);
 
   return {
     vehicle: {
+      // The tenant condition always applies; the depot filter only narrows within the tenant.
       depot: {
         tenantId: scope.tenantId,
-        ...(depotId ? { id: depotId } : {}),
-        ...(depotName ? { name: { contains: depotName, mode: "insensitive" } } : {}),
+        ...(depotIds.length > 0 ? { id: { in: depotIds } } : {}),
       },
       ...(vehiclePlate ? { plate: { contains: vehiclePlate, mode: "insensitive" } } : {}),
     },

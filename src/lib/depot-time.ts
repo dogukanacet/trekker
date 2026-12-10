@@ -94,7 +94,8 @@ export function formatDateInTimezone(date: Date, timezone: string, locale: strin
   }).format(date);
 }
 
-// Date and time on the wall clock of the given time zone; the hour cycle (12/24h) follows the locale.
+// Date, time and a short zone name (e.g. "GMT+3") on the wall clock of the given time zone.
+// The hour cycle (12/24h) follows the locale; the zone name makes the time unambiguous for the reader.
 export function formatDateTimeInTimezone(date: Date, timezone: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
     timeZone: timezone,
@@ -103,6 +104,7 @@ export function formatDateTimeInTimezone(date: Date, timezone: string, locale: s
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
+    timeZoneName: "short",
   }).format(date);
 }
 
