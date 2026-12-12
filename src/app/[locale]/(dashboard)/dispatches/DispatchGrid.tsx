@@ -229,7 +229,9 @@ const DispatchGrid = ({
         rowData={dispatches}
         columns={columns}
         getRowKey={(row) => row.id}
-        renderDetail={(row) => <DispatchDetailPanel dispatchId={row.id} />}
+        renderDetail={(row) => (
+          <DispatchDetailPanel dispatchId={row.id} timezone={row.vehicle?.depot?.timezone} />
+        )}
         singleExpand
         pagination={pagination}
         exportOptions={{ resource: "dispatches", title: t("title") }}
