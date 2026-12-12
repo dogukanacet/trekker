@@ -6,7 +6,7 @@ import { DataGrid, type GridColumn, type DataGridPagination } from "@/components
 import { DepotActionsCell } from "@/app/[locale]/(dashboard)/depots/DepotActionsCell";
 
 type DepotRow = Depot & {
-  _count: { vehicles: number; drivers: number; routes: number; timezone: string };
+  _count: { vehicles: number; drivers: number; routes: number };
 };
 
 const DepotGrid = ({
