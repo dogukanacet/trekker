@@ -58,6 +58,10 @@ const form = (fields: Record<string, string>) => {
 // Mirrors the real form: the model input is always submitted (possibly empty).
 const vehicleForm = (fields: Record<string, string>) => form({ model: "", ...fields });
 
+// Mirrors the real form: the time zone select is always submitted next to the name.
+const depotForm = (fields: Record<string, string>) =>
+  form({ timezone: "Europe/Istanbul", ...fields });
+
 async function createTenant(label: string) {
   const tag = `${label.toUpperCase()}-${RUN}`;
   const tenant = await prisma.tenant.create({ data: { name: `itest-${tag}` } });
@@ -269,7 +273,16 @@ describe("tenant isolation", () => {
     },
     {
       name: "rename A's depot",
-      run: (a) => depots.updateDepot(a.depot.id, PREV, form({ name: "HIJACK" })),
+      run: (a) => depots.updateDepot(a.depot.id, PREV, depotForm({ name: "HIJACK" })),
+    },
+    {
+      name: "change the time zone of A's depot",
+      run: (a) =>
+        depots.updateDepot(
+          a.depot.id,
+          PREV,
+          depotForm({ name: a.depot.name, timezone: "America/New_York" }),
+        ),
     },
     { name: "delete A's empty depot", run: (a) => depots.deleteDepot(a.emptyDepot.id, PREV) },
     {
@@ -370,6 +383,16 @@ describe("tenant isolation", () => {
     const auditIds = (await getAuditRows({}, B.tenant.id, PAGE)).map((r) => r.id);
     for (const id of aAuditIds) expect(auditIds).not.toContain(id);
   });
+
+  it("the dispatch depot filter cannot reach another tenant's depot", async () => {
+    // B filters by A's depot id: the tenant condition still applies, so nothing comes back.
+    const rows = await getDispatchRows(
+      { depotId: A.depot.id },
+      { tenantId: B.tenant.id, role: "ADMIN", driverId: null },
+      PAGE,
+    );
+    expect(rows).toEqual([]);
+  });
 });
 
 describe("roles inside one tenant", () => {
@@ -449,6 +472,55 @@ describe("positive controls and plate scoping", () => {
       "Updated",
     );
     expect(await prisma.auditLog.count({ where: { tenantId: A.tenant.id } })).toBe(before + 1);
+  });
+
+  it("A can change its own depot's time zone and an audit row is written", async () => {
+    actAs(adminOf(A));
+    const before = await prisma.auditLog.count({ where: { tenantId: A.tenant.id } });
+    const result = await depots.updateDepot(
+      A.depot.id,
+      PREV,
+      depotForm({ name: A.depot.name, timezone: "America/New_York" }),
+    );
+    expect(result.success).toBe(true);
+    expect((await prisma.depot.findUniqueOrThrow({ where: { id: A.depot.id } })).timezone).toBe(
+      "America/New_York",
+    );
+    expect(await prisma.auditLog.count({ where: { tenantId: A.tenant.id } })).toBe(before + 1);
+  });
+
+  it("A can create a depot with a time zone", async () => {
+    actAs(adminOf(A));
+    const name = `${RUN} created depot`;
+    const result = await depots.createDepot(PREV, depotForm({ name, timezone: "Europe/Berlin" }));
+    expect(result.success).toBe(true);
+    const created = await prisma.depot.findFirstOrThrow({
+      where: { tenantId: A.tenant.id, name },
+    });
+    expect(created.timezone).toBe("Europe/Berlin");
+  });
+
+  it("a depot with a missing or invalid time zone is rejected and nothing changes", async () => {
+    actAs(adminOf(A));
+    const before = await prisma.depot.findUniqueOrThrow({ where: { id: A.depot.id } });
+
+    for (const timezone of ["", "Mars/Base", "+03:00"]) {
+      const result = await depots.updateDepot(
+        A.depot.id,
+        PREV,
+        depotForm({ name: "SHOULD-NOT-SAVE", timezone }),
+      );
+      expect(result.error).toBe("validationFailed");
+    }
+    const noZone = await depots.updateDepot(A.depot.id, PREV, form({ name: "SHOULD-NOT-SAVE" }));
+    expect(noZone.error).toBe("validationFailed");
+    const createWithoutZone = await depots.createDepot(PREV, form({ name: "SHOULD-NOT-SAVE" }));
+    expect(createWithoutZone.error).toBe("validationFailed");
+
+    expect(await prisma.depot.findUniqueOrThrow({ where: { id: A.depot.id } })).toEqual(before);
+    expect(
+      await prisma.depot.count({ where: { tenantId: A.tenant.id, name: "SHOULD-NOT-SAVE" } }),
+    ).toBe(0);
   });
 
   it("the same plate can exist in two different tenants", async () => {
