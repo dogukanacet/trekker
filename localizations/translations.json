@@ -473,7 +473,8 @@
     "Dashboard.viewDetails": "View {name}",
     "Dispatches.liveUpdated": "Dispatch list updated",
     "Depots.timezone": "Time zone",
-    "Dispatches.depot": "Depot"
+    "Dispatches.depot": "Depot",
+    "Common.rowsPerPage": "Rows per page"
   },
   "tr": {
     "Auth.activateAccountDescription": "Trekker'a hoş geldin! Devam etmek için bir şifre belirle.",
@@ -949,6 +950,7 @@
     "Dashboard.viewDetails": "{name} kaydını göster",
     "Dispatches.liveUpdated": "Sevk listesi güncellendi",
     "Depots.timezone": "Saat dilimi",
-    "Dispatches.depot": "Depo"
+    "Dispatches.depot": "Depo",
+    "Common.rowsPerPage": "Sayfa başına satır"
   }
 }
