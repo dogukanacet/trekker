@@ -22,11 +22,12 @@ Multi-tenant fleet and dispatch management platform. Dispatchers plan routes, as
 - **Multi-tenant by design.** Every query is scoped by tenant, every server action is authorized, and ids from the client are never trusted (IDOR checks on all mutations).
 - **Role-based access control in three layers:** middleware route protection, `authorize()` in every server action, and UI that only shows what a role can do. Roles: `ADMIN`, `DISPATCHER`, `DRIVER`.
 - **Real token lifecycle.** Short-lived access token plus a database-backed, rotating refresh token. Changing a user's role revokes their refresh tokens and logs them out within seconds.
+- **Depot time zones.** Every depot has its own IANA time zone. "Today" on the dashboards and every dispatch date and status-history timestamp are evaluated and shown on the wall clock of the dispatch's depot, so a company with depots in several time zones sees consistent days. DST and half-hour offsets are handled by a small, unit-tested helper without a date library.
 - **Live dispatch updates.** A status change, create or delete shows up on other open screens without a reload, through Server-Sent Events backed by Redis Streams. Tenant and role come from the session only, only identifiers travel over the wire, and the stream closes when a role changes or a demo expires.
-- **One generic data grid.** AG Grid is fully encapsulated behind a small `DataGrid` component: filters, sorting and pagination live in the URL and run on the server (Prisma), so every list page is shareable, bookmarkable and secure.
+- **One generic data grid.** AG Grid is fully encapsulated behind a small `DataGrid` component: filters, sorting, pagination and page size live in the URL and run on the server (Prisma), so every list page is shareable, bookmarkable and secure.
 - **One export endpoint.** CSV and PDF export for every list, reusing the grid's own columns and the page's own query, so exports always match what the user sees and can never leak more than the page does.
 - **Audit trail.** Every create, update, delete, status change, role change and invitation is recorded in the same database transaction as the change itself, so the log can never disagree with the data. Admins browse it in a filterable, exportable grid with a before/after diff per entry.
-- **Tested tenant isolation.** An integration suite of 32 tests runs the real server actions against a separate database and asserts one invariant: nothing in tenant A changes when tenant B acts. 23 attack scenarios (cross-tenant ids on every mutation), read isolation and role checks run on every push.
+- **Tested tenant isolation.** An integration suite of 37 tests runs the real server actions against a separate database and asserts one invariant: nothing in tenant A changes when tenant B acts. 24 attack scenarios (cross-tenant ids on every mutation), read isolation and role checks run on every push.
 - **Tested end to end.** Every release runs browser tests (Playwright) against the freshly deployed development site: the live demo flow, role restrictions, live updates across two tabs and an axe-core accessibility scan of the login page and every admin page.
 - **Content management without a redeploy.** A platform-admin panel edits, validates, publishes and rolls back translations at runtime, and can machine-translate with a free service.
 - **Internationalization.** Turkish and English out of the box, locale-prefixed URLs, languages that can be switched on from the panel.
@@ -35,12 +36,14 @@ Multi-tenant fleet and dispatch management platform. Dispatchers plan routes, as
 
 ### Operations
 
-- Depots, vehicles, drivers, routes with ordered stops, and dispatches (full CRUD, pagination, filters).
+- Depots (each with its own time zone), vehicles, drivers, routes with ordered stops, and dispatches (full CRUD, pagination, filters).
+- Every list has a rows-per-page selector (10, 25, 50 or 100); the choice is part of the URL.
 - Route detail page with a Leaflet map, total distance (haversine) and an estimated duration.
-- Dispatch status history: every change is recorded and shown as a timeline in the expandable row.
+- Dispatches grid with a depot column and a multi-select depot filter. The date column shows date, time and a short zone name (for example `GMT+3`) on the wall clock of the dispatch's depot, with the full zone name as a tooltip.
+- Dispatch status history: every change is recorded and shown as a timeline in the expandable row, in the depot's time zone.
 - One-click status advance (planned, in progress, completed) for drivers, dispatchers and admins. Drivers can only move their own dispatches forward; cancelling and reverting stay with managers.
 - Live updates: dispatch changes appear within a few seconds on the dispatches grid, today's dispatches on the dashboard and the driver dashboard of other open tabs. Drivers only receive events of their own dispatches.
-- Dashboards per role: KPIs, upcoming insurance, inspection and licence renewals with quick edit, today's dispatches.
+- Dashboards per role: KPIs, upcoming insurance, inspection and licence renewals with quick edit, today's dispatches (each on its own depot's day).
 
 ### Accounts and security
 
@@ -103,7 +106,7 @@ flowchart LR
 
 ### Data grid
 
-Pages never talk to AG Grid directly. They pass `GridColumn<T>[]` (header, raw value, renderer, filter type) to `DataGrid`, which wires filters, sorting and pagination to the URL. The server turns those URL params into a Prisma `where` / `orderBy` through generic builders, so adding a list page is a query file, a page and a column list.
+Pages never talk to AG Grid directly. They pass `GridColumn<T>[]` (header, raw value, renderer, filter type) to `DataGrid`, which wires filters, sorting, pagination and page size to the URL. The server turns those URL params into a Prisma `where` / `orderBy` through generic builders, so adding a list page is a query file, a page and a column list. `parsePagination()` accepts only the offered page sizes (10, 25, 50, 100) and caps the page number, so a hand-edited URL can never load a whole table; the export endpoint has its own, separate row limit.
 
 ### Exports
 
@@ -116,6 +119,14 @@ Pages never talk to AG Grid directly. They pass `GridColumn<T>[]` (header, raw v
 ### Audit log
 
 `writeAudit()` takes the transaction client, so each server action writes the change and its log row in one `$transaction`: either both exist or neither does. Actions read the record first (scoped to the tenant, which also guards against IDOR), compute a diff with the pure, unit-tested `diffRecords()` and skip the log row when nothing changed. `actorEmail` and `resourceLabel` are stored as copies and `actorId` is `SET NULL` on user deletion, so history survives deletions. The `/audit-log` page is ADMIN-only (`auditLog: ["read"]` in `permissions.ts`), checked in the middleware and again on the page, and its query takes a required `tenantId` so a missing tenant can never widen the result.
+
+### Time zones
+
+Time zones belong to depots (`Depot.timezone`, an IANA name such as `Europe/Istanbul`), not to tenants or users: a dispatch leaves a physical depot, so that depot's calendar day is what "today" means. A dispatch uses the depot of its vehicle, which is also the relation that tenant scoping already follows.
+
+The helpers in `src/lib/depot-time.ts` are pure and unit-tested (including 23- and 25-hour DST days and half-hour offsets) and rely on `Intl` only, so there is no date library. `dispatchDayWhere()` reads the tenant's depots, groups them by zone and builds one `OR` branch per zone with that zone's day range; a tenant with a single depot gets a single branch and a tenant without depots matches nothing. Dispatch dates and status-history timestamps are formatted on the depot's wall clock with a short zone name, and the dispatch export uses the same text.
+
+The zone is validated on the server (IANA pattern plus an `Intl` check), picked in the depot form (new depots start from the browser's zone) and set from the browser when a company registers. Existing depots migrated to `Europe/Istanbul`, and demo tenants use it as well, with their dispatch dates generated relative to that zone so "today" is never empty.
 
 ### Live updates
 
@@ -175,17 +186,18 @@ How a release works:
 Each environment is a separate Vercel project with its own database and secrets, and is built on
 Vercel from the tagged commit. The deploy workflow only accepts published release tags.
 Database migrations are applied during each deploy, so they are written to be backward compatible
-(add first, remove later).
+(add first, remove later). The depot time zone column, for example, was added with a default value,
+so the previous release kept working against the migrated database.
 
 ## Testing
 
-| Layer             | Tooling                             | What it covers                                                                                                                       |
-| ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Static checks     | ESLint, `tsc --noEmit`, `npm audit` | Lint, strict types, critical dependency advisories                                                                                   |
-| Unit tests        | Vitest                              | Pure logic such as the demo ticket, email helpers, audit diffs and live event filtering                                              |
-| Integration tests | Vitest + real PostgreSQL (Neon)     | Tenant isolation (cross-tenant ids on every mutation), demo seeding/cleanup, session validity and access control of the event stream |
-| End-to-end tests  | Playwright (Chromium)               | The live demo flow and live updates across tabs against a deployed environment                                                       |
-| Accessibility     | axe-core (WCAG 2.0/2.1 A and AA)    | Login and admin pages; critical and serious violations fail the run                                                                  |
+| Layer             | Tooling                             | What it covers                                                                                                                                                   |
+| ----------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Static checks     | ESLint, `tsc --noEmit`, `npm audit` | Lint, strict types, critical dependency advisories                                                                                                               |
+| Unit tests        | Vitest                              | Pure logic such as the demo ticket, email helpers, audit diffs, live event filtering, time zone and day-range helpers (DST included) and pagination parsing      |
+| Integration tests | Vitest + real PostgreSQL (Neon)     | Tenant isolation (cross-tenant ids on every mutation), depot time zone validation, demo seeding/cleanup, session validity and access control of the event stream |
+| End-to-end tests  | Playwright (Chromium)               | The live demo flow and live updates across tabs against a deployed environment                                                                                   |
+| Accessibility     | axe-core (WCAG 2.0/2.1 A and AA)    | Login and admin pages; critical and serious violations fail the run                                                                                              |
 
 ### Pipeline order
 
@@ -234,9 +246,10 @@ reliable target.
 ## Security
 
 - **Tenant isolation.** Every query and mutation is scoped by `tenantId` from the session, never from the client. Records are read tenant-scoped before they are changed (IDOR guard), and vehicle plates are unique per tenant (`@@unique([tenantId, plate])`), so one company can never see or block another's data.
-- **Integration tests against a real database.** `tests/tenant-isolation.itest.ts` (32 tests) calls the real server actions on a dedicated Neon branch with a mocked session. Guards make sure a test cannot pass vacuously (for example by failing validation instead of reaching the tenant check). Run them with `npm run test:integration`.
+- **Integration tests against a real database.** `tests/tenant-isolation.itest.ts` (37 tests) calls the real server actions on a dedicated Neon branch with a mocked session. Guards make sure a test cannot pass vacuously (for example by failing validation instead of reaching the tenant check, which also caught a form change that no longer passed validation). Run them with `npm run test:integration`.
 - **Rate limiting.** Sliding-window limits (Upstash Redis) on login (per account and IP), forgot password, registration and password reset. They run inside `authorize()`, so the raw `/api/auth` endpoint is covered too. If Redis is unreachable the limiter fails open, so an outage cannot lock everyone out.
 - **Live stream access.** The event stream authenticates from the session only, rejects expired demos and roles without read access to dispatches, re-checks the role and the demo expiry against the database every 30 seconds, filters events per driver on the server and caps concurrent streams per tenant. The event payload contains identifiers only.
+- **Bounded queries.** Page size accepts only 10, 25, 50 or 100 and page numbers are capped, so no single request can load a whole table. Multi-value filters (such as the dispatch depot filter) are limited in length and always combined with the tenant condition.
 - **Authentication hardening.** Constant-time-ish login (a dummy bcrypt comparison for unknown emails), normalised emails, bounded input lengths, no email enumeration, hashed single-use tokens, refresh token rotation and revocation.
 - **Headers and CSP.** `Content-Security-Policy` (no third-party scripts, no framing, restricted `connect-src` and `img-src`), `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`. Map marker icons are self-hosted so the only external origin is the OpenStreetMap tile server.
 - **Error reporting without leaks.** Sentry is configured not to collect request bodies or user info, because form posts contain passwords.
@@ -318,10 +331,14 @@ src/
   app/[locale]/(dashboard)/translations/   translation panel
   app/[locale]/(dashboard)/audit-log/      audit log grid, query and diff panel
   app/api/                    auth, export, events (SSE)
-  components/data-grid/       the AG Grid wrapper
+  components/data-grid/       the AG Grid wrapper (pagination and page size included)
   components/live-dispatch-updates.tsx   client side of the live updates
+  components/timezone-select.tsx         time zone picker used by the depot forms
   generated/prisma/           generated Prisma client (not committed)
-  lib/                        auth, permissions, export, pagination, query builders
+  lib/                        auth, permissions, export, query builders
+  lib/pagination.ts           page and page size parsing (allowed sizes only)
+  lib/depot-time.ts           time zone validation, day ranges and formatting (pure, tested)
+  lib/dispatch-day.ts         tenant-scoped "today" and "upcoming" dispatch filters per depot zone
   lib/prisma-client.ts        the one place that builds a Prisma client (pg adapter)
   lib/session-validity.ts     session check shared by /api/auth/validate and the event stream
   lib/realtime/               dispatch event publisher and reader (Redis Streams)
@@ -339,11 +356,11 @@ scripts/mock-data.ts
 
 ## Known limitations and decisions
 
-- **"Today" uses the server time zone.** On Vercel that is UTC, so between 00:00 and 03:00 in Istanbul the day boundary is off. A per-tenant time zone is the proper fix.
+- **Time zones are per depot, with a few exceptions.** A dispatch takes the time zone of its vehicle's depot, even if its driver or route belong to another depot. The date-range filter of the dispatches grid still uses the viewer's browser day, because a tenant with depots in several zones has no single correct answer. Insurance, inspection and licence dates are plain calendar dates, and their 30-day window uses the server's day. Audit log timestamps and the exports of other resources use the viewer's time zone. There is no tenant-level default zone yet: the depot form starts from the browser's zone.
 - **Export is capped at 5,000 rows** and silently truncated beyond that.
 - **Translation panel scope.** A key added from the panel only appears where the code references it. Languages outside the fixed pool need a deploy. Machine translations are drafts of unknown quality, so they are never published automatically.
 - **Audit log scope.** Only changes made through the app's server actions are recorded: data written by `mock:seed` is not, sign-in events are not logged yet, and there is no retention policy (the table only grows). Translation changes keep their own release history instead of being duplicated here.
-- **Browser test scope.** E2E covers the demo flow, vehicle create, list, edit and delete, role restrictions, live updates across two tabs and one accessibility scan per page. The scan runs in the light theme on rendered pages only (open dialogs and filter popups are not scanned), excludes the Leaflet map and blocks the live event stream while it runs. The other resources' CRUD flows are not covered yet.
+- **Browser test scope.** E2E covers the demo flow, vehicle create, list, edit and delete, role restrictions, live updates across two tabs and one accessibility scan per page. The scan runs in the light theme on rendered pages only (open dialogs and filter popups are not scanned), excludes the Leaflet map and blocks the live event stream while it runs. The other resources' CRUD flows are not covered yet, and neither are the depot time zone and page size controls end to end.
 - **Live updates are near real time, not instant.** The server polls the Redis Stream every two seconds, so a change shows up after two to three seconds. Each open tab costs one Upstash command per poll; push-based delivery would reduce that.
 - **A stream lives about 4.5 minutes.** The browser reconnects by itself and missed events are replayed from Redis, which keeps the last 500 events per tenant and expires them 48 hours after the last event. A tab that was hidden or offline for longer refreshes once when it reconnects.
 - **Publishing is best effort.** If Redis is unreachable when an action commits, the change is saved but other tabs only see it after their next navigation or refresh. Without Redis configured the stream answers 503 and the pages simply do not update themselves.
@@ -353,10 +370,11 @@ scripts/mock-data.ts
 
 ## Roadmap
 
-- Per-tenant time zone and a date rule for starting future dispatches.
+- A date rule for starting future dispatches.
+- A time zone aware date-range filter for dispatches, and a tenant-level default zone once a settings screen exists.
 - Deactivating users instead of deleting them.
 - Sign-in events and a retention policy for the audit log.
 - Scheduled reports (needs the export columns on the server).
 - Nonce-based CSP, email verification on registration.
 - Push-based live updates (instead of polling) and live updates for the other resources.
-- More browser tests: remaining CRUD flows, dialogs in the accessibility scan, dark theme.
+- More browser tests: remaining CRUD flows, depot time zones and page size, dialogs in the accessibility scan, dark theme.
