@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Vehicle, Driver, Route, Dispatch } from "@/generated/prisma/client";
+import type { Vehicle, Driver, Route, Depot, Dispatch } from "@/generated/prisma/client";
 import { dispatchStatusColors } from "@/lib/status-colors";
 import * as dispatchActions from "@/app/[locale]/(dashboard)/dispatches/actions";
 import { Button } from "@/components/ui/button";
@@ -19,13 +19,14 @@ import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { EditDispatchDialog } from "@/app/[locale]/(dashboard)/dispatches/EditDispatchDialog";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { DispatchDetailPanel } from "./DispatchDetailPanel";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
+import { formatDateTimeInTimezone } from "@/lib/depot-time";
 
 type DispatchRow = Dispatch & {
-  vehicle?: { plate: string } | null;
+  vehicle?: { plate: string; depot?: { name: string; timezone: string } | null } | null;
   driver?: { fullName: string } | null;
   route?: { name: string } | null;
 };
@@ -35,6 +36,7 @@ const DispatchGrid = ({
   vehicleList,
   driverList,
   routeList,
+  depotList,
   pagination,
   canManage,
   canChangeStatus,
@@ -43,12 +45,14 @@ const DispatchGrid = ({
   vehicleList: Vehicle[];
   driverList: Driver[];
   routeList: Route[];
+  depotList: Depot[];
   pagination: DataGridPagination;
   canManage: boolean;
   canChangeStatus: boolean;
 }) => {
   const t = useTranslations("Dispatches");
   const common = useTranslations("Common");
+  const locale = useLocale();
   const [editingRow, setEditingRow] = useState<DispatchRow | null>(null);
   const [rowToDelete, setRowToDelete] = useState<DispatchRow | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -74,6 +78,22 @@ const DispatchGrid = ({
     { value: "COMPLETED", label: t("completed") },
     { value: "CANCELLED", label: t("cancelled") },
   ];
+
+  // Date, time and a short zone name (e.g. "GMT+3") on the wall clock of the dispatch's depot,
+  // not of the viewer's browser. Rows from the export endpoint carry the date as an ISO string.
+  const formatDispatchDateTime = (row: DispatchRow) => {
+    if (!row.date) return common("notAvailable");
+    const date = new Date(row.date);
+    const timezone = row.vehicle?.depot?.timezone;
+    return timezone ? formatDateTimeInTimezone(date, timezone, locale) : date.toLocaleString();
+  };
+
+  // The tooltip shows the full time zone name (e.g. "Europe/Istanbul").
+  const renderDispatchDateTime = (row: DispatchRow) => {
+    const text = formatDispatchDateTime(row);
+    const timezone = row.vehicle?.depot?.timezone;
+    return timezone ? <span title={timezone}>{text}</span> : text;
+  };
 
   // One actions column: managers get edit/delete, anyone allowed to change status gets the advance button.
   const actionColumns: GridColumn<DispatchRow>[] =
@@ -150,6 +170,23 @@ const DispatchGrid = ({
       },
     },
     {
+      // Same column id as on the routes page, so the filter uses the existing depotId parameter.
+      colId: "depotId",
+      header: t("depot"),
+      value: (row) => row.vehicle?.depot?.name ?? common("notAvailable"),
+      // Roles that cannot read depots get no depot options, so they get no depot filter either.
+      ...(depotList.length > 0
+        ? {
+            filter: "multiselect" as const,
+            filterParams: {
+              options: depotList.map((d) => ({ value: d.id, label: d.name })),
+              applyLabel: common("apply"),
+              clearLabel: common("clear"),
+            },
+          }
+        : {}),
+    },
+    {
       colId: "status",
       header: t("status"),
       value: (row) => row.status,
@@ -172,6 +209,8 @@ const DispatchGrid = ({
       colId: "date",
       header: t("date"),
       value: (row) => row.date,
+      // Same text in the export as on screen.
+      exportValue: formatDispatchDateTime,
       filter: "dateRange",
       filterParams: {
         fromLabel: common("startDate"),
@@ -179,8 +218,7 @@ const DispatchGrid = ({
         applyLabel: common("apply"),
         clearLabel: common("clear"),
       },
-      render: (row) =>
-        row.date ? new Date(row.date).toLocaleDateString() : common("notAvailable"),
+      render: renderDispatchDateTime,
     },
     ...actionColumns,
   ];
@@ -191,7 +229,9 @@ const DispatchGrid = ({
         rowData={dispatches}
         columns={columns}
         getRowKey={(row) => row.id}
-        renderDetail={(row) => <DispatchDetailPanel dispatchId={row.id} />}
+        renderDetail={(row) => (
+          <DispatchDetailPanel dispatchId={row.id} timezone={row.vehicle?.depot?.timezone} />
+        )}
         singleExpand
         pagination={pagination}
         exportOptions={{ resource: "dispatches", title: t("title") }}

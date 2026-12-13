@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TimezoneSelect } from "@/components/timezone-select";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -47,6 +48,11 @@ export function AddDepotDialog() {
           <div className="space-y-2">
             <Label htmlFor="name">{t("name")}</Label>
             <Input id="name" name="name" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="timezone">{t("timezone")}</Label>
+            {/* Defaults to the browser's time zone when no value is given. */}
+            <TimezoneSelect id="timezone" />
           </div>
           {actionState.error && <p className="text-sm text-destructive">{actionState.error}</p>}
           <DialogFooter>

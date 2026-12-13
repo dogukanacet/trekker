@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { fakerEN as faker } from "@faker-js/faker";
 import type { DispatchStatus, Prisma } from "@/generated/prisma/client";
+import { DEFAULT_TIMEZONE, getDayRange } from "@/lib/depot-time";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -73,6 +74,8 @@ export type SeedSummary = {
 export type SeedOptions = {
   // Prepended to depot names; the CLI uses it to find its own data again when cleaning up.
   namePrefix?: string;
+  // Time zone of every seeded depot; dispatch dates are generated relative to this zone's days.
+  timezone?: string;
 };
 
 function cycle<T>(items: T[], index: number): T {
@@ -85,6 +88,7 @@ function jitter(): number {
   return (Math.random() - 0.5) * 0.008;
 }
 
+// Used for document expiries, which are plain calendar dates without a time zone.
 function daysFromNow(days: number): Date {
   const date = new Date();
   date.setHours(0, 0, 0, 0);
@@ -92,10 +96,13 @@ function daysFromNow(days: number): Date {
   return date;
 }
 
-function dispatchDate(offsetDays: number): Date {
-  const date = daysFromNow(offsetDays);
-  date.setHours(faker.number.int({ min: 6, max: 18 }), faker.number.int({ min: 0, max: 59 }));
-  return date;
+// A working-hours instant on the given local day of the depot's time zone, so "today" dispatches
+// really are today for that depot no matter where the seeding code runs.
+function dispatchDate(offsetDays: number, timezone: string): Date {
+  const { start } = getDayRange(timezone, new Date(), offsetDays);
+  const minutes =
+    faker.number.int({ min: 6, max: 18 }) * 60 + faker.number.int({ min: 0, max: 59 });
+  return new Date(start.getTime() + minutes * 60_000);
 }
 
 // Keep the dashboard's "upcoming renewals" populated, with some expiries within 30 days and a few in the past.
@@ -120,7 +127,7 @@ function randomPlate(): string {
   return `${city} ${letters} ${digits}`;
 }
 
-function pickSchedule(): { date: Date; status: DispatchStatus } {
+function pickSchedule(timezone: string): { date: Date; status: DispatchStatus } {
   const when = faker.helpers.weightedArrayElement([
     { weight: 45, value: "past" as const },
     { weight: 25, value: "today" as const },
@@ -129,7 +136,7 @@ function pickSchedule(): { date: Date; status: DispatchStatus } {
 
   if (when === "past") {
     return {
-      date: dispatchDate(-faker.number.int({ min: 1, max: 30 })),
+      date: dispatchDate(-faker.number.int({ min: 1, max: 30 }), timezone),
       status: faker.helpers.weightedArrayElement([
         { weight: 75, value: "COMPLETED" as const },
         { weight: 25, value: "CANCELLED" as const },
@@ -138,7 +145,7 @@ function pickSchedule(): { date: Date; status: DispatchStatus } {
   }
   if (when === "today") {
     return {
-      date: dispatchDate(0),
+      date: dispatchDate(0, timezone),
       status: faker.helpers.weightedArrayElement([
         { weight: 50, value: "IN_PROGRESS" as const },
         { weight: 30, value: "PLANNED" as const },
@@ -147,7 +154,7 @@ function pickSchedule(): { date: Date; status: DispatchStatus } {
     };
   }
   return {
-    date: dispatchDate(faker.number.int({ min: 1, max: 14 })),
+    date: dispatchDate(faker.number.int({ min: 1, max: 14 }), timezone),
     status: faker.helpers.weightedArrayElement([
       { weight: 90, value: "PLANNED" as const },
       { weight: 10, value: "CANCELLED" as const },
@@ -179,7 +186,7 @@ export async function seedTenantData(
   counts: SeedCounts,
   options: SeedOptions = {},
 ): Promise<SeedSummary> {
-  const { namePrefix = "" } = options;
+  const { namePrefix = "", timezone = DEFAULT_TIMEZONE } = options;
 
   const depotCount = Math.min(counts.depots, DISTRICTS.length);
   if (depotCount === 0) throw new Error("At least one depot is required");
@@ -189,6 +196,7 @@ export async function seedTenantData(
     id: randomUUID(),
     tenantId,
     name: `${namePrefix}${district.name} Depot`,
+    timezone,
   }));
   await db.depot.createMany({ data: depots });
 
@@ -275,7 +283,7 @@ export async function seedTenantData(
   if (groups.length > 0) {
     for (let i = 0; i < counts.dispatches; i++) {
       const group = faker.helpers.arrayElement(groups);
-      const { date, status } = pickSchedule();
+      const { date, status } = pickSchedule(timezone);
       const id = randomUUID();
       dispatches.push({
         id,

@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TimezoneSelect } from "@/components/timezone-select";
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -74,6 +75,10 @@ export function DepotActionsCell({ depot }: { depot: Depot }) {
             <div className="space-y-2">
               <Label htmlFor={`name-${depot.id}`}>{t("name")}</Label>
               <Input id={`name-${depot.id}`} name="name" defaultValue={depot.name} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`timezone-${depot.id}`}>{t("timezone")}</Label>
+              <TimezoneSelect id={`timezone-${depot.id}`} defaultValue={depot.timezone} />
             </div>
             {actionState.error && <p className="text-sm text-destructive">{actionState.error}</p>}
             <DialogFooter>

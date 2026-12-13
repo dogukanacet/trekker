@@ -11,7 +11,7 @@ import {
   getDispatchRows,
   type DispatchFilterParams,
 } from "@/app/[locale]/(dashboard)/dispatches/query";
-import type { Vehicle, Driver, Route } from "@/generated/prisma/client";
+import type { Vehicle, Driver, Route, Depot } from "@/generated/prisma/client";
 
 const DispatchesPage = async ({
   searchParams,
@@ -31,10 +31,15 @@ const DispatchesPage = async ({
 }) => {
   const session = await auth();
   const tenantId = session?.user?.tenantId;
+  // An undefined tenantId would silently drop the tenant filter in the queries below.
+  if (!tenantId) return null;
+
   const role = session?.user?.role;
   const scope = { tenantId, role, driverId: session?.user?.driverId };
   const canManage = hasPermission(role, "dispatches", "update");
   const canChangeStatus = hasPermission(role, "dispatches", "changeStatus");
+  // The depot filter lists the tenant's depots, so only roles that may read depots get it.
+  const canReadDepots = hasPermission(role, "depots", "read");
 
   const params = (await searchParams) as Record<string, string | undefined>;
 
@@ -43,19 +48,23 @@ const DispatchesPage = async ({
     pageSize: params.pageSize,
   });
 
-  const [vehicleList, driverList, routeList, dispatchList, totalCount] = await Promise.all([
-    canManage
-      ? prisma.vehicle.findMany({ where: { depot: { tenantId } } })
-      : Promise.resolve<Vehicle[]>([]),
-    canManage
-      ? prisma.driver.findMany({ where: { depot: { tenantId } } })
-      : Promise.resolve<Driver[]>([]),
-    canManage
-      ? prisma.route.findMany({ where: { depot: { tenantId } } })
-      : Promise.resolve<Route[]>([]),
-    getDispatchRows(params, scope, { skip, take }),
-    prisma.dispatch.count({ where: buildDispatchWhere(params, scope) }),
-  ]);
+  const [vehicleList, driverList, routeList, depotList, dispatchList, totalCount] =
+    await Promise.all([
+      canManage
+        ? prisma.vehicle.findMany({ where: { depot: { tenantId } } })
+        : Promise.resolve<Vehicle[]>([]),
+      canManage
+        ? prisma.driver.findMany({ where: { depot: { tenantId } } })
+        : Promise.resolve<Driver[]>([]),
+      canManage
+        ? prisma.route.findMany({ where: { depot: { tenantId } } })
+        : Promise.resolve<Route[]>([]),
+      canReadDepots
+        ? prisma.depot.findMany({ where: { tenantId }, orderBy: { name: "asc" } })
+        : Promise.resolve<Depot[]>([]),
+      getDispatchRows(params, scope, { skip, take }),
+      prisma.dispatch.count({ where: buildDispatchWhere(params, scope) }),
+    ]);
   const t = await getTranslations("Dispatches");
 
   return (
@@ -78,6 +87,7 @@ const DispatchesPage = async ({
         vehicleList={vehicleList}
         driverList={driverList}
         routeList={routeList}
+        depotList={depotList}
         dispatches={dispatchList}
         pagination={{ page, pageSize, totalCount }}
         canManage={canManage}

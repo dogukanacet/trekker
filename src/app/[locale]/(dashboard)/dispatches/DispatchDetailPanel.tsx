@@ -3,13 +3,22 @@
 import { useEffect, useState } from "react";
 import * as dispatchActions from "@/app/[locale]/(dashboard)/dispatches/actions";
 import { dispatchStatusColors } from "@/lib/status-colors";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { DispatchStatus } from "@/generated/prisma/client";
+import { formatDateTimeInTimezone } from "@/lib/depot-time";
 
 type HistoryEntry = { id: string; status: DispatchStatus; changedAt: Date };
 
-export function DispatchDetailPanel({ dispatchId }: { dispatchId: string }) {
+export function DispatchDetailPanel({
+  dispatchId,
+  timezone,
+}: {
+  dispatchId: string;
+  // Time zone of the dispatch's depot; the history is shown on that wall clock, like the grid's date column.
+  timezone?: string | null;
+}) {
   const t = useTranslations("Dispatches");
+  const locale = useLocale();
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +47,11 @@ export function DispatchDetailPanel({ dispatchId }: { dispatchId: string }) {
     };
   }, [dispatchId]);
 
+  const formatChangedAt = (value: Date) => {
+    const date = new Date(value);
+    return timezone ? formatDateTimeInTimezone(date, timezone, locale) : date.toLocaleString();
+  };
+
   if (isLoading) return <div className="text-sm text-muted-foreground">{t("loadingHistory")}</div>;
   if (error) return <div className="text-sm text-destructive">{error}</div>;
   if (!history || history.length === 0) {
@@ -59,8 +73,8 @@ export function DispatchDetailPanel({ dispatchId }: { dispatchId: string }) {
             >
               {statusLabels[entry.status]}
             </span>
-            <p className="text-xs text-muted-foreground mt-1">
-              {new Date(entry.changedAt).toLocaleString()}
+            <p className="text-xs text-muted-foreground mt-1" title={timezone ?? undefined}>
+              {formatChangedAt(entry.changedAt)}
             </p>
           </li>
         ))}

@@ -73,6 +73,8 @@ model Depot {
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id])
   name     String
+  // IANA time zone name (e.g. "Europe/Istanbul"); defines what "today" means for this depot's dispatches.
+  timezone String @default("Europe/Istanbul")
 
   vehicles Vehicle[]
   drivers  Driver[]

@@ -35,6 +35,11 @@ const DepotGrid = ({
       },
     },
     {
+      colId: "timezone",
+      header: t("timezone"),
+      value: (row) => row.timezone,
+    },
+    {
       colId: "vehicleCount",
       header: t("vehicleCount"),
       render: (row) => row._count.vehicles,

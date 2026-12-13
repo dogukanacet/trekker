@@ -8,6 +8,7 @@ import { RenewalRow } from "@/app/[locale]/(dashboard)/RenewalRow";
 import type { RoleViewProps } from "@/lib/role-views";
 import type { Vehicle, Driver } from "@/generated/prisma/client";
 import { TodaysDispatchesCard } from "@/app/[locale]/(dashboard)/TodaysDispatchesCard";
+import { dispatchDayWhere } from "@/lib/dispatch-day";
 
 const RENEWAL_WINDOW_DAYS = 30;
 
@@ -24,23 +25,21 @@ type RenewalEntry =
 export async function AdminDashboard({ session }: RoleViewProps) {
   const t = await getTranslations("Dashboard");
   const tenantId = session?.user?.tenantId;
+  // An undefined tenantId would silently drop the tenant filter in Prisma and count every tenant.
+  if (!tenantId) return null;
 
   const vehicleCount = await prisma.vehicle.count({ where: { depot: { tenantId } } });
   const driverCount = await prisma.driver.count({ where: { depot: { tenantId } } });
   const routeCount = await prisma.route.count({ where: { depot: { tenantId } } });
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const startOfTomorrow = new Date(startOfToday);
-  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
-
+  // "Today" for dispatches is evaluated in each depot's time zone.
   const dispatchCount = await prisma.dispatch.count({
-    where: {
-      date: { gte: startOfToday, lt: startOfTomorrow },
-      vehicle: { depot: { tenantId } },
-    },
+    where: await dispatchDayWhere(tenantId, "today"),
   });
 
+  // Renewal dates are plain calendar dates without a time zone, so the window below keeps using the server's day.
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
   const renewalWindowEnd = new Date(startOfToday);
   renewalWindowEnd.setDate(renewalWindowEnd.getDate() + RENEWAL_WINDOW_DAYS);
 

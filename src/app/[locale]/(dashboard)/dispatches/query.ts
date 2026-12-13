@@ -18,6 +18,7 @@ export const dispatchSortKeys = {
   vehiclePlate: ["vehicle", "plate"],
   driverName: ["driver", "fullName"],
   routeName: ["route", "name"],
+  depotId: ["vehicle", "depot", "name"],
 } as const;
 
 export type DispatchFilterParams = SearchParamsFromFilters<typeof dispatchFilters>;
@@ -30,15 +31,32 @@ export type DispatchScope = {
   driverId: string | null | undefined;
 };
 
+const MAX_DEPOT_FILTER_IDS = 100;
+
+// The multiselect filter may arrive comma-separated or as repeated parameters; accept both.
+function parseIdList(value: string | string[] | undefined): string[] {
+  const raw = Array.isArray(value) ? value : value ? [value] : [];
+  return raw
+    .flatMap((item) => item.split(","))
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, MAX_DEPOT_FILTER_IDS);
+}
+
 export function buildDispatchWhere(
   params: QueryParams,
   scope: DispatchScope,
 ): Prisma.DispatchWhereInput {
-  const { depotId, vehiclePlate, driverName, routeName } = params;
+  const { vehiclePlate, driverName, routeName } = params;
+  const depotIds = parseIdList(params.depotId as string | string[] | undefined);
 
   return {
     vehicle: {
-      depot: { tenantId: scope.tenantId, ...(depotId ? { id: depotId } : {}) },
+      // The tenant condition always applies; the depot filter only narrows within the tenant.
+      depot: {
+        tenantId: scope.tenantId,
+        ...(depotIds.length > 0 ? { id: { in: depotIds } } : {}),
+      },
       ...(vehiclePlate ? { plate: { contains: vehiclePlate, mode: "insensitive" } } : {}),
     },
     ...(driverName ? { driver: { fullName: { contains: driverName, mode: "insensitive" } } } : {}),
@@ -57,7 +75,12 @@ export function getDispatchRows(
 ) {
   return prisma.dispatch.findMany({
     where: buildDispatchWhere(params, scope),
-    include: { vehicle: true, driver: true, route: true },
+    // The depot's name and time zone are shown next to the date (grid and export).
+    include: {
+      vehicle: { include: { depot: { select: { name: true, timezone: true } } } },
+      driver: true,
+      route: true,
+    },
     orderBy: buildOrderBy(dispatchSortKeys, params.sortBy, params.sortOrder),
     skip: page.skip,
     take: page.take,
