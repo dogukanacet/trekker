@@ -1,9 +1,10 @@
 "use client";
 
 import type { Vehicle, Depot } from "@/generated/prisma/client";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { VehicleActionsCell } from "@/app/[locale]/(dashboard)/vehicles/VehicleActionsCell";
+import { formatCalendarDate } from "@/lib/calendar-date";
 
 const VehicleGrid = ({
   vehicleList,
@@ -16,6 +17,10 @@ const VehicleGrid = ({
 }) => {
   const t = useTranslations("Vehicles");
   const common = useTranslations("Common");
+  const locale = useLocale();
+
+  // Insurance and inspection dates are calendar days: shown (and exported) as stored, not in the viewer's zone.
+  const formatDay = (value: Date | null) => (value ? formatCalendarDate(value, locale) : "");
 
   const columns: GridColumn<Vehicle>[] = [
     {
@@ -57,6 +62,7 @@ const VehicleGrid = ({
       colId: "insuranceUntil",
       header: t("insuranceUntil"),
       value: (row) => row.insuranceUntil,
+      exportValue: (row) => formatDay(row.insuranceUntil),
       filter: "dateRange",
       filterParams: {
         fromLabel: common("startDate"),
@@ -65,14 +71,13 @@ const VehicleGrid = ({
         clearLabel: common("clear"),
       },
       render: (row) =>
-        row.insuranceUntil
-          ? new Date(row.insuranceUntil).toLocaleDateString()
-          : common("notAvailable"),
+        row.insuranceUntil ? formatDay(row.insuranceUntil) : common("notAvailable"),
     },
     {
       colId: "inspectionUntil",
       header: t("inspectionUntil"),
       value: (row) => row.inspectionUntil,
+      exportValue: (row) => formatDay(row.inspectionUntil),
       filter: "dateRange",
       filterParams: {
         fromLabel: common("startDate"),
@@ -81,9 +86,7 @@ const VehicleGrid = ({
         clearLabel: common("clear"),
       },
       render: (row) =>
-        row.inspectionUntil
-          ? new Date(row.inspectionUntil).toLocaleDateString()
-          : common("notAvailable"),
+        row.inspectionUntil ? formatDay(row.inspectionUntil) : common("notAvailable"),
     },
     {
       colId: "actions",

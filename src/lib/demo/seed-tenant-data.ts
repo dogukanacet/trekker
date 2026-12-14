@@ -88,12 +88,12 @@ function jitter(): number {
   return (Math.random() - 0.5) * 0.008;
 }
 
-// Used for document expiries, which are plain calendar dates without a time zone.
+// Used for document expiries, which are calendar days stored as UTC midnight, exactly like the
+// value a date input produces (see formatCalendarDate). Local midnight would shift the day when
+// the seed runs outside UTC, for example on a developer machine in Istanbul.
 function daysFromNow(days: number): Date {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() + days);
-  return date;
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days));
 }
 
 // A working-hours instant on the given local day of the depot's time zone, so "today" dispatches

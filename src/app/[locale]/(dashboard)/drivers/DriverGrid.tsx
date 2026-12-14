@@ -1,9 +1,10 @@
 "use client";
 
 import type { Driver, Depot } from "@/generated/prisma/client";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { DriverActionsCell } from "@/app/[locale]/(dashboard)/drivers/DriverActionsCell";
+import { formatCalendarDate } from "@/lib/calendar-date";
 
 const DriverGrid = ({
   driverList,
@@ -16,6 +17,7 @@ const DriverGrid = ({
 }) => {
   const t = useTranslations("Drivers");
   const common = useTranslations("Common");
+  const locale = useLocale();
 
   const columns: GridColumn<Driver>[] = [
     {
@@ -45,6 +47,8 @@ const DriverGrid = ({
       colId: "licenseUntil",
       header: t("licenseUntil"),
       value: (row) => row.licenseUntil,
+      // The licence expiry is a calendar day: shown (and exported) as stored, not in the viewer's zone.
+      exportValue: (row) => (row.licenseUntil ? formatCalendarDate(row.licenseUntil, locale) : ""),
       filter: "dateRange",
       filterParams: {
         fromLabel: common("startDate"),
@@ -53,7 +57,7 @@ const DriverGrid = ({
         clearLabel: common("clear"),
       },
       render: (row) =>
-        row.licenseUntil ? new Date(row.licenseUntil).toLocaleDateString() : common("notAvailable"),
+        row.licenseUntil ? formatCalendarDate(row.licenseUntil, locale) : common("notAvailable"),
     },
     {
       colId: "actions",
