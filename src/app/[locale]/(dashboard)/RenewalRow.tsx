@@ -9,6 +9,8 @@ import { typography } from "@/lib/constants";
 import { VehicleQuickEditDialog } from "@/app/[locale]/(dashboard)/VehicleQuickEditDialog";
 import { DriverQuickEditDialog } from "@/app/[locale]/(dashboard)/DriverQuickEditDialog";
 
+// `daysLeft` is computed on the server against the record's depot day, so the server and the
+// browser can never disagree about it (and it does not depend on the viewer's time zone).
 type Props =
   | {
       kind: "vehicle";
@@ -16,8 +18,9 @@ type Props =
       depotList: Depot[];
       renewalType: "insurance" | "inspection";
       date: Date;
+      daysLeft: number;
     }
-  | { kind: "driver"; driver: Driver; depotList: Depot[]; date: Date };
+  | { kind: "driver"; driver: Driver; depotList: Depot[]; date: Date; daysLeft: number };
 
 const renewalIcons = {
   insurance: ShieldAlert,
@@ -33,12 +36,7 @@ const renewalLabelKeys = {
 
 export function RenewalRow(props: Props) {
   const t = useTranslations("Dashboard");
-
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const daysLeft = Math.ceil(
-    (props.date.getTime() - startOfToday.getTime()) / (1000 * 60 * 60 * 24),
-  );
+  const { daysLeft } = props;
 
   const label = props.kind === "vehicle" ? props.vehicle.plate : props.driver.fullName;
   const typeKey = props.kind === "vehicle" ? props.renewalType : "license";

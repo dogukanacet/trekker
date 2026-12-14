@@ -10,7 +10,8 @@ import type { RoleViewProps } from "@/lib/role-views";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
 import { dispatchDayWhere } from "@/lib/dispatch-day";
-import { formatDateInTimezone } from "@/lib/depot-time";
+import { DEFAULT_TIMEZONE, formatDateInTimezone } from "@/lib/depot-time";
+import { daysBetweenCalendarDates, getCalendarToday } from "@/lib/calendar-date";
 
 const RENEWAL_WINDOW_DAYS = 30;
 
@@ -41,14 +42,10 @@ export async function DriverDashboard({ session }: RoleViewProps) {
     CANCELLED: dt("cancelled"),
   };
 
-  // The licence expiry is a plain calendar date without a time zone, so it keeps using the server's day.
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-
   // "Today" and "upcoming" are evaluated in the time zone of each dispatch's depot.
   const depotZone = { select: { timezone: true } };
   const [driver, todaysDispatches, upcomingDispatches] = await Promise.all([
-    prisma.driver.findUnique({ where: { id: driverId } }),
+    prisma.driver.findUnique({ where: { id: driverId }, include: { depot: depotZone } }),
     prisma.dispatch.findMany({
       where: { AND: [await dispatchDayWhere(tenantId, "today"), { driverId }] },
       include: { vehicle: true, route: true },
@@ -62,15 +59,15 @@ export async function DriverDashboard({ session }: RoleViewProps) {
     }),
   ]);
 
-  const renewalWindowEnd = new Date(startOfToday);
-  renewalWindowEnd.setDate(renewalWindowEnd.getDate() + RENEWAL_WINDOW_DAYS);
-  const licenseNeedsRenewal =
-    driver?.licenseUntil &&
-    driver.licenseUntil >= startOfToday &&
-    driver.licenseUntil <= renewalWindowEnd;
+  // The licence expiry is a calendar day (stored as UTC midnight); "today" is the driver's depot day.
   const licenseDaysLeft = driver?.licenseUntil
-    ? Math.ceil((driver.licenseUntil.getTime() - startOfToday.getTime()) / (1000 * 60 * 60 * 24))
+    ? daysBetweenCalendarDates(
+        driver.licenseUntil,
+        getCalendarToday(driver.depot.timezone ?? DEFAULT_TIMEZONE),
+      )
     : null;
+  const licenseNeedsRenewal =
+    licenseDaysLeft !== null && licenseDaysLeft >= 0 && licenseDaysLeft <= RENEWAL_WINDOW_DAYS;
 
   return (
     <div className="space-y-6">

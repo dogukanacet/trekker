@@ -9,8 +9,11 @@ import type { RoleViewProps } from "@/lib/role-views";
 import type { Vehicle, Driver } from "@/generated/prisma/client";
 import { TodaysDispatchesCard } from "@/app/[locale]/(dashboard)/TodaysDispatchesCard";
 import { dispatchDayWhere } from "@/lib/dispatch-day";
+import { daysBetweenCalendarDates, getCalendarToday } from "@/lib/calendar-date";
+import { DEFAULT_TIMEZONE } from "@/lib/depot-time";
 
 const RENEWAL_WINDOW_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type RenewalEntry =
   | {
@@ -19,8 +22,9 @@ type RenewalEntry =
       vehicle: Vehicle;
       renewalType: "insurance" | "inspection";
       date: Date;
+      daysLeft: number;
     }
-  | { kind: "driver"; id: string; driver: Driver; date: Date };
+  | { kind: "driver"; id: string; driver: Driver; date: Date; daysLeft: number };
 
 export async function AdminDashboard({ session }: RoleViewProps) {
   const t = await getTranslations("Dashboard");
@@ -37,61 +41,73 @@ export async function AdminDashboard({ session }: RoleViewProps) {
     where: await dispatchDayWhere(tenantId, "today"),
   });
 
-  // Renewal dates are plain calendar dates without a time zone, so the window below keeps using the server's day.
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const renewalWindowEnd = new Date(startOfToday);
-  renewalWindowEnd.setDate(renewalWindowEnd.getDate() + RENEWAL_WINDOW_DAYS);
+  // Renewal dates are calendar days stored as UTC midnight. The queries fetch a window that is one day
+  // wider on both sides (depot days differ from the UTC day by less than that); the exact window
+  // is applied below, per depot, against that depot's calendar day.
+  const now = new Date();
+  const utcToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const queryStart = new Date(utcToday.getTime() - DAY_MS);
+  const queryEnd = new Date(utcToday.getTime() + (RENEWAL_WINDOW_DAYS + 1) * DAY_MS);
 
   const [vehiclesWithExpiry, driversWithExpiry, depotList] = await Promise.all([
     prisma.vehicle.findMany({
       where: {
         depot: { tenantId },
         OR: [
-          { insuranceUntil: { gte: startOfToday, lte: renewalWindowEnd } },
-          { inspectionUntil: { gte: startOfToday, lte: renewalWindowEnd } },
+          { insuranceUntil: { gte: queryStart, lte: queryEnd } },
+          { inspectionUntil: { gte: queryStart, lte: queryEnd } },
         ],
       },
     }),
     prisma.driver.findMany({
       where: {
         depot: { tenantId },
-        licenseUntil: { gte: startOfToday, lte: renewalWindowEnd },
+        licenseUntil: { gte: queryStart, lte: queryEnd },
       },
     }),
     prisma.depot.findMany({ where: { tenantId } }),
   ]);
 
+  const todayByDepot = new Map(
+    depotList.map((depot) => [depot.id, getCalendarToday(depot.timezone, now)]),
+  );
+  const fallbackToday = getCalendarToday(DEFAULT_TIMEZONE, now);
+  const daysLeftFor = (depotId: string, date: Date) =>
+    daysBetweenCalendarDates(date, todayByDepot.get(depotId) ?? fallbackToday);
+  const isInWindow = (daysLeft: number) => daysLeft >= 0 && daysLeft <= RENEWAL_WINDOW_DAYS;
+
   const renewals: RenewalEntry[] = [];
   for (const vehicle of vehiclesWithExpiry) {
-    if (vehicle.insuranceUntil && vehicle.insuranceUntil <= renewalWindowEnd) {
+    const candidates = [
+      { renewalType: "insurance" as const, date: vehicle.insuranceUntil },
+      { renewalType: "inspection" as const, date: vehicle.inspectionUntil },
+    ];
+    for (const { renewalType, date } of candidates) {
+      if (!date) continue;
+      const daysLeft = daysLeftFor(vehicle.depotId, date);
+      if (!isInWindow(daysLeft)) continue;
       renewals.push({
         kind: "vehicle",
-        id: `${vehicle.id}-insurance`,
+        id: `${vehicle.id}-${renewalType}`,
         vehicle,
-        renewalType: "insurance",
-        date: vehicle.insuranceUntil,
-      });
-    }
-    if (vehicle.inspectionUntil && vehicle.inspectionUntil <= renewalWindowEnd) {
-      renewals.push({
-        kind: "vehicle",
-        id: `${vehicle.id}-inspection`,
-        vehicle,
-        renewalType: "inspection",
-        date: vehicle.inspectionUntil,
+        renewalType,
+        date,
+        daysLeft,
       });
     }
   }
   for (const driver of driversWithExpiry) {
+    const daysLeft = daysLeftFor(driver.depotId, driver.licenseUntil);
+    if (!isInWindow(daysLeft)) continue;
     renewals.push({
       kind: "driver",
       id: `${driver.id}-license`,
       driver,
       date: driver.licenseUntil,
+      daysLeft,
     });
   }
-  renewals.sort((a, b) => a.date.getTime() - b.date.getTime());
+  renewals.sort((a, b) => a.daysLeft - b.daysLeft || a.date.getTime() - b.date.getTime());
 
   const cards = [
     { label: t("vehicles"), count: vehicleCount, href: "/vehicles", icon: Truck },
@@ -151,6 +167,7 @@ export async function AdminDashboard({ session }: RoleViewProps) {
                       depotList={depotList}
                       renewalType={item.renewalType}
                       date={item.date}
+                      daysLeft={item.daysLeft}
                     />
                   ) : (
                     <RenewalRow
@@ -159,6 +176,7 @@ export async function AdminDashboard({ session }: RoleViewProps) {
                       driver={item.driver}
                       depotList={depotList}
                       date={item.date}
+                      daysLeft={item.daysLeft}
                     />
                   ),
                 )}
