@@ -136,6 +136,67 @@ test("switching back to admin restores access", async () => {
   await expect(page).toHaveURL(/\/en\/users/);
 });
 
+test("the rows-per-page selector updates the URL and an oversized pageSize falls back to 10", async () => {
+  await page.goto("/en/dispatches");
+  await expect(page.locator(".ag-row").first()).toBeVisible();
+
+  const select = page.getByLabel(/rows per page/i);
+  await select.selectOption("25");
+  await expect(page).toHaveURL(/pageSize=25/);
+  await expect(select).toHaveValue("25");
+
+  // The default size stays out of the URL.
+  await select.selectOption("10");
+  await expect(page).not.toHaveURL(/pageSize=/);
+
+  // A hand-edited URL cannot ask for a whole table.
+  await page.goto("/en/dispatches?pageSize=1000000");
+  await expect(page.getByLabel(/rows per page/i)).toHaveValue("10");
+  await expect(page.locator(".ag-row").first()).toBeVisible();
+  expect(await page.locator(".ag-row").count()).toBeLessThanOrEqual(10);
+});
+
+test("hand-edited filter parameters never break the dispatches page", async () => {
+  for (const query of [
+    "dateFrom=garbage&dateTo=2031-13-45",
+    "status=NOPE",
+    "depotId=no-such-depot",
+  ]) {
+    const response = await page.goto(`/en/dispatches?${query}`);
+    expect(response?.status(), query).toBe(200);
+    await expect(page.getByRole("heading", { name: /dispatches/i }).first()).toBeVisible();
+  }
+
+  // A depot id that is not in this tenant matches nothing instead of leaking another tenant's rows.
+  await page.goto("/en/dispatches?depotId=no-such-depot");
+  await expect(page.locator(".ag-row")).toHaveCount(0);
+});
+
+test("changing a depot's time zone changes how its dispatch dates are shown", async () => {
+  test.setTimeout(60_000);
+
+  await page.goto("/en/depots");
+  await page.waitForLoadState("networkidle");
+  const firstRow = page.locator(".ag-row").first();
+  await expect(firstRow).toBeVisible();
+
+  // The first button of the actions cell is the edit button of that depot.
+  await firstRow.getByRole("button").first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('select[name="timezone"]').selectOption("America/New_York");
+  await dialog.locator('button[type="submit"]').click();
+  await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // A demo has two depots (both start on Europe/Istanbul) and 40 dispatches, so after the change both zones
+  // appear among the rows. The English locale prints New York as "EST", other locales as "GMT-5".
+  await page.goto("/en/dispatches?pageSize=100");
+  const rows = page.locator(".ag-row");
+  await expect(rows.first()).toBeVisible();
+  await expect(rows.filter({ hasText: /\b(EST|GMT-5)\b/ }).first()).toBeVisible();
+  await expect(rows.filter({ hasText: /GMT\+3/ }).first()).toBeVisible();
+});
+
 test("a status change in one tab shows up live in another tab", async () => {
   test.setTimeout(60_000);
   const second = await page.context().newPage();

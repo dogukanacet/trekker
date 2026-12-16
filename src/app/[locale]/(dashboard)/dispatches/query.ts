@@ -1,4 +1,4 @@
-import type { Prisma, Role } from "@/generated/prisma/client";
+import { DispatchStatus, type Prisma, type Role } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { buildOrderBy } from "@/lib/build-order-by";
 import {
@@ -8,8 +8,10 @@ import {
 } from "@/lib/build-prisma-where";
 
 export const dispatchFilters = [
-  { key: "status", field: "status", type: "in" },
-  { key: "date", field: "date", type: "dateRange" },
+  // Only real statuses reach Prisma: a hand-edited URL with an unknown value would otherwise throw.
+  { key: "status", field: "status", type: "in", allowed: Object.values(DispatchStatus) },
+  // The dispatch date is a timestamp, so a plain end date includes that whole day.
+  { key: "date", field: "date", type: "dateRange", instant: true },
 ] as const satisfies FilterFieldConfig[];
 
 export const dispatchSortKeys = {
