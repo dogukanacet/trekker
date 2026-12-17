@@ -10,7 +10,8 @@ import {
 export const auditFilters = [
   { key: "action", field: "action", type: "in" },
   { key: "resource", field: "resource", type: "in" },
-  { key: "createdAt", field: "createdAt", type: "dateRange" },
+  // createdAt is a timestamp: a plain end date includes that whole (UTC) day.
+  { key: "createdAt", field: "createdAt", type: "dateRange", instant: true },
 ] as const satisfies FilterFieldConfig[];
 
 export const auditSortKeys = {
