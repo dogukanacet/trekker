@@ -6,7 +6,8 @@ import { buildPrismaWhereParams, type FilterFieldConfig } from "@/lib/build-pris
 export const routeFilters: FilterFieldConfig[] = [
   { key: "q", field: "name", type: "text" },
   { key: "depotId", field: "depotId", type: "in" },
-  { key: "createdAt", field: "createdAt", type: "dateRange" },
+  // createdAt is a timestamp: a plain end date includes that whole (UTC) day.
+  { key: "createdAt", field: "createdAt", type: "dateRange", instant: true },
 ];
 
 export const routeSortKeys = ["name", "depotId", "createdAt"] as const;

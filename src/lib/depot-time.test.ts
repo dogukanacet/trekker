@@ -3,6 +3,7 @@ import {
   buildDispatchDayFilter,
   formatDateTimeInTimezone,
   getDayRange,
+  getZonedDayStart,
   isValidTimezone,
 } from "./depot-time";
 
@@ -43,6 +44,23 @@ describe("getDayRange", () => {
     const { start, end } = getDayRange("Europe/Berlin", new Date("2026-10-25T12:00:00Z"));
     expect(iso(start)).toBe("2026-10-24T22:00:00.000Z");
     expect(iso(end)).toBe("2026-10-25T23:00:00.000Z");
+  });
+});
+
+describe("getZonedDayStart", () => {
+  it("returns the instant a named calendar day starts in the zone", () => {
+    expect(iso(getZonedDayStart("Europe/Istanbul", 2031, 1, 2))).toBe("2031-01-01T21:00:00.000Z");
+    expect(iso(getZonedDayStart("America/New_York", 2031, 1, 2))).toBe("2031-01-02T05:00:00.000Z");
+  });
+
+  it("lets the day overflow into the next month", () => {
+    // Day 32 of January is 1 February.
+    expect(iso(getZonedDayStart("Europe/Istanbul", 2031, 1, 32))).toBe("2031-01-31T21:00:00.000Z");
+  });
+
+  it("follows DST: the last Sunday of March 2031 starts at 23:00 UTC and the next day at 22:00 UTC", () => {
+    expect(iso(getZonedDayStart("Europe/Berlin", 2031, 3, 30))).toBe("2031-03-29T23:00:00.000Z");
+    expect(iso(getZonedDayStart("Europe/Berlin", 2031, 3, 31))).toBe("2031-03-30T22:00:00.000Z");
   });
 });
 

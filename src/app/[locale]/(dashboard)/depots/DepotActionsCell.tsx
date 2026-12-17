@@ -64,7 +64,7 @@ export function DepotActionsCell({ depot }: { depot: Depot }) {
   return (
     <div className="flex h-full items-center justify-end gap-1">
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogTrigger render={<Button variant="ghost" size="icon" />}>
+        <DialogTrigger render={<Button variant="ghost" size="icon" aria-label={t("edit")} />}>
           <Pencil className="h-4 w-4" />
         </DialogTrigger>
         <DialogContent>
@@ -91,7 +91,9 @@ export function DepotActionsCell({ depot }: { depot: Depot }) {
       </Dialog>
 
       <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <AlertDialogTrigger render={<Button variant="ghost" size="icon" />}>
+        <AlertDialogTrigger
+          render={<Button variant="ghost" size="icon" aria-label={t("deleteTitle")} />}
+        >
           <Trash2 className="h-4 w-4 text-destructive" />
         </AlertDialogTrigger>
         <AlertDialogContent>

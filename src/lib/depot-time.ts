@@ -70,6 +70,14 @@ function localMidnightUtc(year: number, month: number, day: number, timezone: st
 }
 
 /**
+ * The UTC instant at which the given calendar day starts in the time zone. `month` is 1-12 and
+ * `day` may overflow (32 = the first of the next month), so "the day after" is simply day + 1.
+ */
+export function getZonedDayStart(timezone: string, year: number, month: number, day: number): Date {
+  return new Date(localMidnightUtc(year, month, day, timezone));
+}
+
+/**
  * Start (inclusive) and end (exclusive) of a local calendar day in the given time zone.
  * `dayOffset` shifts the day (1 = tomorrow). The range is 23 or 25 hours long on DST change days.
  */
@@ -80,8 +88,8 @@ export function getDayRange(
 ): { start: Date; end: Date } {
   const { year, month, day } = getZonedParts(now.getTime(), timezone);
   return {
-    start: new Date(localMidnightUtc(year, month, day + dayOffset, timezone)),
-    end: new Date(localMidnightUtc(year, month, day + dayOffset + 1, timezone)),
+    start: getZonedDayStart(timezone, year, month, day + dayOffset),
+    end: getZonedDayStart(timezone, year, month, day + dayOffset + 1),
   };
 }
 

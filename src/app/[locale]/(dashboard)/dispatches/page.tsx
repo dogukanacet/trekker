@@ -48,6 +48,9 @@ const DispatchesPage = async ({
     pageSize: params.pageSize,
   });
 
+  // Built once: the date filter reads the tenant's depots, and rows and count must use the same filter.
+  const where = await buildDispatchWhere(params, scope);
+
   const [vehicleList, driverList, routeList, depotList, dispatchList, totalCount] =
     await Promise.all([
       canManage
@@ -62,8 +65,8 @@ const DispatchesPage = async ({
       canReadDepots
         ? prisma.depot.findMany({ where: { tenantId }, orderBy: { name: "asc" } })
         : Promise.resolve<Depot[]>([]),
-      getDispatchRows(params, scope, { skip, take }),
-      prisma.dispatch.count({ where: buildDispatchWhere(params, scope) }),
+      getDispatchRows(params, scope, { skip, take }, where),
+      prisma.dispatch.count({ where }),
     ]);
   const t = await getTranslations("Dispatches");
 
