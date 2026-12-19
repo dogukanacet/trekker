@@ -180,8 +180,8 @@ test("changing a depot's time zone changes how its dispatch dates are shown", as
   const firstRow = page.locator(".ag-row").first();
   await expect(firstRow).toBeVisible();
 
-  // The first button of the actions cell is the edit button of that depot.
-  await firstRow.getByRole("button").first().click();
+  // The edit button is named "<Edit> <depot name>"; the delete button of the same row starts with "Delete".
+  await firstRow.getByRole("button", { name: /edit/i }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator('select[name="timezone"]').selectOption("America/New_York");
   await dialog.locator('button[type="submit"]').click();
