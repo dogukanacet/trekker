@@ -5,11 +5,9 @@ import type { RefObject } from "react";
 import { useRouter, usePathname } from "@/i18n/navigation";
 import { useSearchParams } from "next/navigation";
 import type { AgGridReact } from "ag-grid-react";
+import { buildFilterQuery, buildSortQuery, type GridFilterSyncConfig } from "./query-params";
 
-export type GridFilterSyncConfig =
-  | { colId: string; type: "text"; paramKey: string }
-  | { colId: string; type: "multiselect"; paramKey: string }
-  | { colId: string; type: "dateRange"; paramKeyFrom: string; paramKeyTo: string };
+export type { GridFilterSyncConfig } from "./query-params";
 
 export function useGridQuerySync(
   gridRef: RefObject<AgGridReact | null>,
@@ -50,54 +48,42 @@ export function useGridQuerySync(
     api.onFilterChanged();
   }, [gridRef, searchParams, filters]);
 
+  // The URL can change while an async handler is waiting (page size, pagination), so the query is
+  // always read from the address bar at the moment of writing, never from a render-time snapshot.
+  // A write that would not change anything is skipped: on first load the grid only restates what
+  // the URL already says, and navigating then would re-render the rows for nothing.
+  const writeQuery = useCallback(
+    (query: string) => {
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    },
+    [router, pathname],
+  );
+
   const handleSortChanged = useCallback(() => {
     const api = gridRef.current?.api;
     if (!api) return;
 
-    const sortedColumn = api.getColumnState().find((col) => col.sort);
-    const params = new URLSearchParams(searchParams.toString());
-
-    if (sortedColumn) {
-      params.set("sortBy", sortedColumn.colId);
-      params.set("sortOrder", sortedColumn.sort as string);
-    } else {
-      params.delete("sortBy");
-      params.delete("sortOrder");
-    }
-    params.delete("page");
-
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [gridRef, router, pathname, searchParams]);
+    const sorted = api.getColumnState().find((col) => col.sort);
+    const update = buildSortQuery(
+      window.location.search,
+      sorted ? { colId: sorted.colId, sort: sorted.sort === "desc" ? "desc" : "asc" } : null,
+    );
+    if (update.changed) writeQuery(update.query);
+  }, [gridRef, writeQuery]);
 
   const handleFilterChanged = useCallback(async () => {
     const api = gridRef.current?.api;
     if (!api) return;
 
-    const params = new URLSearchParams(searchParams.toString());
-
+    const models: Record<string, unknown> = {};
     for (const config of filters) {
-      if (config.type === "text") {
-        const model = await api.getColumnFilterModel(config.colId);
-        model ? params.set(config.paramKey, model as string) : params.delete(config.paramKey);
-      } else if (config.type === "multiselect") {
-        const model = (await api.getColumnFilterModel(config.colId)) as string[] | null;
-        model?.length
-          ? params.set(config.paramKey, model.join(","))
-          : params.delete(config.paramKey);
-      } else if (config.type === "dateRange") {
-        const model = (await api.getColumnFilterModel(config.colId)) as {
-          from: string | null;
-          to: string | null;
-        } | null;
-        model?.from
-          ? params.set(config.paramKeyFrom, model.from)
-          : params.delete(config.paramKeyFrom);
-        model?.to ? params.set(config.paramKeyTo, model.to) : params.delete(config.paramKeyTo);
-      }
+      models[config.colId] = await api.getColumnFilterModel(config.colId);
     }
 
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [gridRef, router, pathname, searchParams, filters]);
+    // Read after the awaits above: that is the latest URL, not the one from when the event fired.
+    const update = buildFilterQuery(window.location.search, filters, models);
+    if (update.changed) writeQuery(update.query);
+  }, [gridRef, filters, writeQuery]);
 
   return { applyInitialState, handleSortChanged, handleFilterChanged };
 }

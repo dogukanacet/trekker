@@ -102,7 +102,7 @@ const DispatchGrid = ({
           {
             colId: "actions",
             header: common("actions"),
-            // Wider when the edit/delete icons sit next to the status button.
+            // Fixed width, wider when the edit/delete icons sit next to the status button.
             width: canManage ? 210 : 130,
             render: (row) => (
               <div className="flex items-center justify-end gap-1">
@@ -209,6 +209,8 @@ const DispatchGrid = ({
       colId: "date",
       header: t("date"),
       value: (row) => row.date,
+      // Wide enough for date, time and the zone name ("12/16/2026, 10:44 AM GMT+3").
+      minWidth: 220,
       // Same text in the export as on screen.
       exportValue: formatDispatchDateTime,
       filter: "dateRange",

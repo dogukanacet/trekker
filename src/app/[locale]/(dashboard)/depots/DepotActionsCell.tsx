@@ -64,8 +64,11 @@ export function DepotActionsCell({ depot }: { depot: Depot }) {
   return (
     <div className="flex h-full items-center justify-end gap-1">
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogTrigger render={<Button variant="ghost" size="icon" aria-label={t("edit")} />}>
-          <Pencil className="h-4 w-4" />
+        {/* Icon-only buttons carry a row-specific name, so screen readers and tests can tell the rows apart. */}
+        <DialogTrigger
+          render={<Button variant="ghost" size="icon" aria-label={`${t("edit")} ${depot.name}`} />}
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
@@ -92,9 +95,11 @@ export function DepotActionsCell({ depot }: { depot: Depot }) {
 
       <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <AlertDialogTrigger
-          render={<Button variant="ghost" size="icon" aria-label={t("deleteTitle")} />}
+          render={
+            <Button variant="ghost" size="icon" aria-label={`${common("delete")} ${depot.name}`} />
+          }
         >
-          <Trash2 className="h-4 w-4 text-destructive" />
+          <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>

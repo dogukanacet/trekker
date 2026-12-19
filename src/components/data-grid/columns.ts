@@ -17,8 +17,14 @@ export type GridColumn<T> = {
   ) => ReactNode;
   filter?: FilterType;
   filterParams?: Record<string, unknown>;
+  /** Fixed width in pixels. A column with a width does not stretch, unless `flex` is also given. */
   width?: number;
-  paramKey?: string; /** URL query parametresi anahtarı. Verilmezse colId kullanılır. */
+  /** Share of the remaining space. Columns without `width` and `flex` share it equally. */
+  flex?: number;
+  /** Narrowest the column may get; useful for columns whose text must stay readable. */
+  minWidth?: number;
+  /** URL query parameter key. Falls back to colId when omitted. */
+  paramKey?: string;
   exportValue?: (
     /** Value used for export. If omitted, `value` is used; if both are missing, the column is excluded (e.g. actions). */
     row: T,
@@ -32,12 +38,20 @@ export function buildColumnDefs<T>(columns: GridColumn<T>[]): ColDef<T>[] {
     const colDef: ColDef<T> = {
       colId: col.colId,
       headerName: col.header,
-      width: col.width,
       sortable: isSortable,
       filter: col.filter ?? false,
       filterParams: col.filterParams,
       suppressKeyboardEvent: (params) => isTextEntryTarget(params.event.target),
     };
+
+    // The grid gives every column `flex: 1` by default, and AG Grid ignores `width` while a flex is
+    // set. A column that asks for a width therefore opts out of flexing, so the width really applies.
+    if (col.width !== undefined) {
+      colDef.width = col.width;
+      colDef.flex = col.flex ?? 0;
+    }
+    if (col.flex !== undefined) colDef.flex = col.flex;
+    if (col.minWidth !== undefined) colDef.minWidth = col.minWidth;
 
     // Sorting is cosmetic only: the actual order comes from the server (Prisma orderBy),
     // so disable AG Grid's client-side reordering.
