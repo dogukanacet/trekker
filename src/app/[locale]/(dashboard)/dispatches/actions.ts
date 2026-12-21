@@ -6,7 +6,9 @@ import { getLocale } from "next-intl/server";
 import { z } from "zod";
 import { DispatchStatus } from "@/generated/prisma/client";
 import { authorize } from "@/lib/authorize";
+import { hasPermission } from "@/lib/permissions";
 import { NEXT_DISPATCH_STATUS } from "@/lib/dispatch-status";
+import { getStartWindow } from "@/lib/dispatch-start";
 import { diffRecords } from "@/lib/audit/diff";
 import { writeAudit } from "@/lib/audit/write";
 import { publishDispatchEvent } from "@/lib/realtime/dispatch-events";
@@ -322,20 +324,45 @@ export const advanceDispatchStatus = async (
     return { error: t("invalidStatusTransition"), success: false };
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    // Compare-and-swap: only updates if the dispatch still has the status the user saw,
-    // belongs to this tenant and (for drivers) to the driver themselves.
-    const result = await tx.dispatch.updateMany({
+  // Whoever may edit a dispatch can already set any status through the edit form, so a "not before
+  // the planned day" rule would protect nothing for them. It binds the people who can only advance.
+  const mayStartEarly = hasPermission(role, "dispatches", "update");
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    // Tenant- and driver-scoped read first: it also supplies the date and time zone for the start rule.
+    const current = await tx.dispatch.findFirst({
       where: {
         id: dispatchId,
         status: parsedStatus.data,
         vehicle: { depot: { tenantId } },
-        // An empty string never matches, so a driver without a linked Driver record updates nothing.
+        // An empty string never matches, so a driver without a linked Driver record finds nothing.
+        ...(role === "DRIVER" ? { driverId: driverId ?? "" } : {}),
+      },
+      select: { date: true, vehicle: { select: { depot: { select: { timezone: true } } } } },
+    });
+    if (!current) return { kind: "conflict" as const };
+
+    if (
+      parsedStatus.data === "PLANNED" &&
+      !mayStartEarly &&
+      !getStartWindow(current.date, current.vehicle.depot.timezone).allowed
+    ) {
+      return { kind: "tooEarly" as const };
+    }
+
+    // Compare-and-swap: only updates if the dispatch still has the status the user saw and the date
+    // the rule was checked against, and still belongs to this tenant and (for drivers) to the driver.
+    const result = await tx.dispatch.updateMany({
+      where: {
+        id: dispatchId,
+        status: parsedStatus.data,
+        date: current.date,
+        vehicle: { depot: { tenantId } },
         ...(role === "DRIVER" ? { driverId: driverId ?? "" } : {}),
       },
       data: { status: nextStatus },
     });
-    if (result.count === 0) return null;
+    if (result.count === 0) return { kind: "conflict" as const };
 
     await tx.dispatchStatusHistory.create({ data: { dispatchId, status: nextStatus } });
     const info = await tx.dispatch.findUnique({
@@ -356,10 +383,13 @@ export const advanceDispatchStatus = async (
       resourceLabel: info ? dispatchLabel(info.route.name, info.vehicle.plate) : undefined,
       changes: { status: { from: parsedStatus.data, to: nextStatus } },
     });
-    return { driverId: info?.driverId ?? "" };
+    return { kind: "updated" as const, driverId: info?.driverId ?? "" };
   });
 
-  if (!updated) {
+  if (outcome.kind === "tooEarly") {
+    return { error: t("dispatchTooEarly"), success: false };
+  }
+  if (outcome.kind === "conflict") {
     return { error: t("dispatchStatusConflict"), success: false };
   }
 
@@ -367,7 +397,7 @@ export const advanceDispatchStatus = async (
     type: "status",
     dispatchId,
     status: nextStatus,
-    driverId: updated.driverId,
+    driverId: outcome.driverId,
   });
 
   const locale = await getLocale();
