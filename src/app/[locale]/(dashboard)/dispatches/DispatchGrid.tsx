@@ -105,9 +105,16 @@ const DispatchGrid = ({
             // Fixed width, wider when the edit/delete icons sit next to the status button.
             width: canManage ? 210 : 130,
             render: (row) => (
-              <div className="flex items-center justify-end gap-1">
+              <div className="flex items-center justify-end gap-1 h-full">
                 {canChangeStatus && (
-                  <DispatchStatusButton dispatchId={row.id} status={row.status} />
+                  <DispatchStatusButton
+                    dispatchId={row.id}
+                    status={row.status}
+                    date={row.date}
+                    timezone={row.vehicle?.depot?.timezone}
+                    // Managers may start a dispatch before its planned day, like the server allows.
+                    canStartEarly={canManage}
+                  />
                 )}
                 {canManage && (
                   <>

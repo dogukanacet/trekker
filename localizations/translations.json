@@ -474,7 +474,9 @@
     "Dispatches.liveUpdated": "Dispatch list updated",
     "Depots.timezone": "Time zone",
     "Dispatches.depot": "Depot",
-    "Common.rowsPerPage": "Rows per page"
+    "Common.rowsPerPage": "Rows per page",
+    "Dispatches.startAvailableFrom": "Can be started from {date}",
+    "Errors.dispatchTooEarly": "This dispatch is planned for a later day and cannot be started yet."
   },
   "tr": {
     "Auth.activateAccountDescription": "Trekker'a hoş geldin! Devam etmek için bir şifre belirle.",
@@ -951,6 +953,8 @@
     "Dispatches.liveUpdated": "Sevk listesi güncellendi",
     "Depots.timezone": "Saat dilimi",
     "Dispatches.depot": "Depo",
-    "Common.rowsPerPage": "Sayfa başına satır"
+    "Common.rowsPerPage": "Sayfa başına satır",
+    "Dispatches.startAvailableFrom": "{date} tarihinden itibaren başlatılabilir",
+    "Errors.dispatchTooEarly": "Bu sevkiyat daha ileri bir gün için planlandı, henüz başlatılamaz."
   }
 }
