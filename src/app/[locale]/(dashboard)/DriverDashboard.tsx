@@ -10,7 +10,11 @@ import type { RoleViewProps } from "@/lib/role-views";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
 import { dispatchDayWhere } from "@/lib/dispatch-day";
-import { DEFAULT_TIMEZONE, formatDateInTimezone } from "@/lib/depot-time";
+import {
+  DEFAULT_TIMEZONE,
+  formatDateTimeRangeInTimezone,
+  formatTimeRangeInTimezone,
+} from "@/lib/depot-time";
 import { daysBetweenCalendarDates, getCalendarToday } from "@/lib/calendar-date";
 
 const RENEWAL_WINDOW_DAYS = 30;
@@ -48,7 +52,7 @@ export async function DriverDashboard({ session }: RoleViewProps) {
     prisma.driver.findUnique({ where: { id: driverId }, include: { depot: depotZone } }),
     prisma.dispatch.findMany({
       where: { AND: [await dispatchDayWhere(tenantId, "today"), { driverId }] },
-      include: { vehicle: true, route: true },
+      include: { vehicle: { include: { depot: depotZone } }, route: true },
       orderBy: { date: "asc" },
     }),
     prisma.dispatch.findMany({
@@ -103,7 +107,15 @@ export async function DriverDashboard({ session }: RoleViewProps) {
                     <ClipboardList className="h-4 w-4 text-muted-foreground" />
                     <div>
                       <p className="text-sm font-medium">{dispatch.route?.name}</p>
-                      <p className={typography.secondary}>{dispatch.vehicle?.plate}</p>
+                      <p className={typography.secondary}>
+                        {formatTimeRangeInTimezone(
+                          dispatch.date,
+                          dispatch.plannedEnd,
+                          dispatch.vehicle.depot.timezone,
+                          locale,
+                        )}{" "}
+                        · {dispatch.vehicle.plate}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -138,8 +150,9 @@ export async function DriverDashboard({ session }: RoleViewProps) {
                       <p className="text-sm font-medium">{dispatch.route?.name}</p>
                       <p className={typography.secondary}>
                         {dispatch.vehicle.plate} —{" "}
-                        {formatDateInTimezone(
+                        {formatDateTimeRangeInTimezone(
                           dispatch.date,
+                          dispatch.plannedEnd,
                           dispatch.vehicle.depot.timezone,
                           locale,
                         )}

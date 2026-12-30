@@ -9,6 +9,8 @@ import { authorize } from "@/lib/authorize";
 import { hasPermission } from "@/lib/permissions";
 import { NEXT_DISPATCH_STATUS } from "@/lib/dispatch-status";
 import { getStartWindow } from "@/lib/dispatch-start";
+import { MAX_DURATION_HOURS, parseSchedule } from "@/lib/dispatch-schedule";
+import { toZonedInputValue } from "@/lib/depot-time";
 import { diffRecords } from "@/lib/audit/diff";
 import { writeAudit } from "@/lib/audit/write";
 import { publishDispatchEvent } from "@/lib/realtime/dispatch-events";
@@ -17,17 +19,28 @@ const dispatchCreateSchema = z.object({
   routeId: z.string().min(1, "Route ID is required"),
   driverId: z.string().min(1, "Driver ID is required"),
   vehicleId: z.string().min(1, "Vehicle ID is required"),
+  // Wall-clock times of the depot (datetime-local values), validated by parseSchedule.
+  start: z.string(),
+  end: z.string(),
 });
 
-const dispatchUpdateSchema = z.object({
-  routeId: z.string().min(1, "Route ID is required"),
-  driverId: z.string().min(1, "Driver ID is required"),
-  vehicleId: z.string().min(1, "Vehicle ID is required"),
+const dispatchUpdateSchema = dispatchCreateSchema.extend({
   status: z.nativeEnum(DispatchStatus),
 });
 
 // Dispatches have no name of their own, so the log label is route + plate.
 const dispatchLabel = (routeName: string, plate: string) => `${routeName} · ${plate}`;
+
+// Audit values are read by people, so times are written on the depot's wall clock with its zone.
+const auditTime = (value: Date, timezone: string) =>
+  `${toZonedInputValue(value, timezone).replace("T", " ")} (${timezone})`;
+
+const withZone = { depot: { select: { timezone: true } } };
+
+const readField = (data: FormData, name: string) => {
+  const value = data.get(name);
+  return typeof value === "string" ? value : "";
+};
 
 export const createDispatch = async (
   prevState: { error: string | null; success: boolean },
@@ -41,7 +54,13 @@ export const createDispatch = async (
   const driverId = data.get("driverId") as string;
   const vehicleId = data.get("vehicleId") as string;
 
-  const validationResult = dispatchCreateSchema.safeParse({ routeId, vehicleId, driverId });
+  const validationResult = dispatchCreateSchema.safeParse({
+    routeId,
+    vehicleId,
+    driverId,
+    start: readField(data, "start"),
+    end: readField(data, "end"),
+  });
 
   if (!validationResult.success) {
     const errorMessages = validationResult.error.issues.map((err) => err.message).join(", ");
@@ -51,6 +70,7 @@ export const createDispatch = async (
   const [vehicle, driver, route] = await Promise.all([
     prisma.vehicle.findFirst({
       where: { id: validationResult.data.vehicleId, depot: { tenantId } },
+      include: withZone,
     }),
     prisma.driver.findFirst({
       where: { id: validationResult.data.driverId, depot: { tenantId } },
@@ -67,12 +87,21 @@ export const createDispatch = async (
     };
   }
 
+  // A dispatch is planned on the clock of its vehicle's depot.
+  const timezone = vehicle.depot.timezone;
+  const schedule = parseSchedule(validationResult.data, timezone);
+  if (!schedule.ok) {
+    return { error: t(schedule.error, { hours: MAX_DURATION_HOURS }), success: false };
+  }
+
   const created = await prisma.$transaction(async (tx) => {
     const dispatch = await tx.dispatch.create({
       data: {
         routeId: validationResult.data.routeId,
         vehicleId: validationResult.data.vehicleId,
         driverId: validationResult.data.driverId,
+        date: schedule.date,
+        plannedEnd: schedule.plannedEnd,
       },
     });
 
@@ -96,6 +125,8 @@ export const createDispatch = async (
           route: route.name,
           vehicle: vehicle.plate,
           driver: driver.fullName,
+          start: auditTime(schedule.date, timezone),
+          end: auditTime(schedule.plannedEnd, timezone),
         },
       ),
     });
@@ -134,6 +165,8 @@ export const updateDispatch = async (
     driverId,
     vehicleId,
     status,
+    start: readField(data, "start"),
+    end: readField(data, "end"),
   });
 
   if (!validationResult.success) {
@@ -144,6 +177,7 @@ export const updateDispatch = async (
   const [vehicle, driver, route, currentDispatch] = await Promise.all([
     prisma.vehicle.findFirst({
       where: { id: validationResult.data.vehicleId, depot: { tenantId } },
+      include: withZone,
     }),
     prisma.driver.findFirst({
       where: { id: validationResult.data.driverId, depot: { tenantId } },
@@ -155,7 +189,7 @@ export const updateDispatch = async (
       where: { id: dispatchId, vehicle: { depot: { tenantId } } },
       include: {
         route: { select: { name: true } },
-        vehicle: { select: { plate: true } },
+        vehicle: { select: { plate: true, ...withZone } },
         driver: { select: { fullName: true } },
       },
     }),
@@ -168,6 +202,13 @@ export const updateDispatch = async (
     };
   }
 
+  const timezone = vehicle.depot.timezone;
+  const schedule = parseSchedule(validationResult.data, timezone, currentDispatch);
+  if (!schedule.ok) {
+    return { error: t(schedule.error, { hours: MAX_DURATION_HOURS }), success: false };
+  }
+  const previousTimezone = currentDispatch.vehicle.depot.timezone;
+
   const statusChanged = currentDispatch.status !== validationResult.data.status;
 
   const changes = diffRecords(
@@ -176,12 +217,16 @@ export const updateDispatch = async (
       route: currentDispatch.route.name,
       vehicle: currentDispatch.vehicle.plate,
       driver: currentDispatch.driver.fullName,
+      start: auditTime(currentDispatch.date, previousTimezone),
+      end: auditTime(currentDispatch.plannedEnd, previousTimezone),
     },
     {
       status: validationResult.data.status,
       route: route.name,
       vehicle: vehicle.plate,
       driver: driver.fullName,
+      start: auditTime(schedule.date, timezone),
+      end: auditTime(schedule.plannedEnd, timezone),
     },
   );
   // A save that only moved the status is logged as STATUS_CHANGE, anything else as UPDATE.
@@ -195,6 +240,8 @@ export const updateDispatch = async (
         driverId: validationResult.data.driverId,
         vehicleId: validationResult.data.vehicleId,
         status: validationResult.data.status,
+        date: schedule.date,
+        plannedEnd: schedule.plannedEnd,
       },
     });
 

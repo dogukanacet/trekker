@@ -276,6 +276,7 @@ export async function seedTenantData(
     driverId: string;
     routeId: string;
     date: Date;
+    plannedEnd: Date;
     status: DispatchStatus;
   }> = [];
   const history: Array<{ dispatchId: string; status: DispatchStatus; changedAt: Date }> = [];
@@ -291,6 +292,7 @@ export async function seedTenantData(
         driverId: faker.helpers.arrayElement(group.drivers).id,
         routeId: faker.helpers.arrayElement(group.routes).id,
         date,
+        plannedEnd: new Date(date.getTime() + faker.number.int({ min: 1, max: 4 }) * HOUR_MS),
         status,
       });
       for (const entry of buildHistory(date, status)) {

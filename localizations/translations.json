@@ -101,6 +101,9 @@
     "Dispatches.completed": "Completed",
     "Dispatches.completedToast": "Dispatch completed.",
     "Dispatches.date": "Date",
+    "Dispatches.start": "Planned start",
+    "Dispatches.end": "Planned end",
+    "Dispatches.timezoneHint": "Times are in the depot's time zone ({timezone}).",
     "Dispatches.deleteDescription": "This dispatch record will be permanently deleted. This action cannot be undone.",
     "Dispatches.deleteTitle": "Delete dispatch",
     "Dispatches.deleted": "Dispatch deleted",
@@ -437,6 +440,8 @@
     "AuditLog.fields.fullName": "Full name",
     "AuditLog.fields.licenseUntil": "License until",
     "AuditLog.fields.status": "Status",
+    "AuditLog.fields.start": "Planned start",
+    "AuditLog.fields.end": "Planned end",
     "AuditLog.fields.route": "Route",
     "AuditLog.fields.vehicle": "Vehicle",
     "AuditLog.fields.driver": "Driver",
@@ -476,7 +481,10 @@
     "Dispatches.depot": "Depot",
     "Common.rowsPerPage": "Rows per page",
     "Dispatches.startAvailableFrom": "Can be started from {date}",
-    "Errors.dispatchTooEarly": "This dispatch is planned for a later day and cannot be started yet."
+    "Errors.dispatchTooEarly": "This dispatch is planned for a later day and cannot be started yet.",
+    "Errors.scheduleRequired": "Enter a valid planned start and end.",
+    "Errors.scheduleEndBeforeStart": "The planned end must be after the planned start.",
+    "Errors.scheduleTooLong": "A dispatch can't be longer than {hours} hours."
   },
   "tr": {
     "Auth.activateAccountDescription": "Trekker'a hoş geldin! Devam etmek için bir şifre belirle.",
@@ -580,6 +588,9 @@
     "Dispatches.completed": "Tamamlandı",
     "Dispatches.completedToast": "Sevkiyat tamamlandı.",
     "Dispatches.date": "Tarih",
+    "Dispatches.start": "Planlanan başlangıç",
+    "Dispatches.end": "Planlanan bitiş",
+    "Dispatches.timezoneHint": "Saatler deponun saat dilimindedir ({timezone}).",
     "Dispatches.deleteDescription": "Bu sevkiyat kaydı kalıcı olarak silinecek. Bu işlem geri alınamaz.",
     "Dispatches.deleteTitle": "Sevkiyatı sil",
     "Dispatches.deleted": "Sevkiyat silindi",
@@ -916,6 +927,8 @@
     "AuditLog.fields.fullName": "Ad soyad",
     "AuditLog.fields.licenseUntil": "Ehliyet bitişi",
     "AuditLog.fields.status": "Durum",
+    "AuditLog.fields.start": "Planlanan başlangıç",
+    "AuditLog.fields.end": "Planlanan bitiş",
     "AuditLog.fields.route": "Rota",
     "AuditLog.fields.vehicle": "Araç",
     "AuditLog.fields.driver": "Sürücü",
@@ -955,6 +968,9 @@
     "Dispatches.depot": "Depo",
     "Common.rowsPerPage": "Sayfa başına satır",
     "Dispatches.startAvailableFrom": "{date} tarihinden itibaren başlatılabilir",
-    "Errors.dispatchTooEarly": "Bu sevkiyat daha ileri bir gün için planlandı, henüz başlatılamaz."
+    "Errors.dispatchTooEarly": "Bu sevkiyat daha ileri bir gün için planlandı, henüz başlatılamaz.",
+    "Errors.scheduleRequired": "Geçerli bir başlangıç ve bitiş zamanı girin.",
+    "Errors.scheduleEndBeforeStart": "Planlanan bitiş, başlangıçtan sonra olmalı.",
+    "Errors.scheduleTooLong": "Bir sevkiyat {hours} saatten uzun olamaz."
   }
 }

@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { Link } from "@/i18n/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClipboardList } from "lucide-react";
 import { typography } from "@/lib/constants";
 import { dispatchStatusColors } from "@/lib/status-colors";
 import { dispatchDayWhere } from "@/lib/dispatch-day";
+import { formatTimeRangeInTimezone } from "@/lib/depot-time";
 import { DispatchStatusButton } from "@/app/[locale]/(dashboard)/dispatches/DispatchStatusButton";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
 import type { DispatchStatus } from "@/generated/prisma/client";
@@ -18,6 +19,7 @@ export async function TodaysDispatchesCard({ tenantId }: { tenantId: string | un
 
   const t = await getTranslations("Dashboard");
   const dt = await getTranslations("Dispatches");
+  const locale = await getLocale();
 
   const statusLabels: Record<DispatchStatus, string> = {
     PLANNED: dt("planned"),
@@ -29,7 +31,11 @@ export async function TodaysDispatchesCard({ tenantId }: { tenantId: string | un
   // "Today" is evaluated in the time zone of each dispatch's depot.
   const dispatches = await prisma.dispatch.findMany({
     where: await dispatchDayWhere(tenantId, "today"),
-    include: { vehicle: true, driver: true, route: true },
+    include: {
+      vehicle: { include: { depot: { select: { timezone: true } } } },
+      driver: true,
+      route: true,
+    },
     orderBy: { date: "asc" },
     take: MAX_ROWS,
   });
@@ -52,7 +58,13 @@ export async function TodaysDispatchesCard({ tenantId }: { tenantId: string | un
                   <div>
                     <p className="text-sm font-medium">{dispatch.route.name}</p>
                     <p className={typography.secondary}>
-                      {dispatch.vehicle.plate} — {dispatch.driver.fullName}
+                      {formatTimeRangeInTimezone(
+                        dispatch.date,
+                        dispatch.plannedEnd,
+                        dispatch.vehicle.depot.timezone,
+                        locale,
+                      )}{" "}
+                      · {dispatch.vehicle.plate} — {dispatch.driver.fullName}
                     </p>
                   </div>
                 </div>

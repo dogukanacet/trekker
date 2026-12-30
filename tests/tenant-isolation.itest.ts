@@ -47,6 +47,8 @@ import { getAuditRows } from "@/app/[locale]/(dashboard)/audit-log/query";
 
 const RUN = Date.now().toString(36).toUpperCase();
 const PREV = { error: null, success: false };
+// A valid planned time, so the forms reach the tenant checks instead of failing validation.
+const SCHEDULE = { start: "2031-01-02T09:00", end: "2031-01-02T11:00" };
 const PAGE = { skip: 0, take: 100 };
 
 const form = (fields: Record<string, string>) => {
@@ -295,6 +297,7 @@ describe("tenant isolation", () => {
             routeId: b.route.id,
             driverId: b.driver.id,
             vehicleId: b.vehicle.id,
+            ...SCHEDULE,
             status: "COMPLETED",
           }),
         ),
@@ -309,6 +312,7 @@ describe("tenant isolation", () => {
             routeId: a.route.id,
             driverId: a.driver.id,
             vehicleId: a.vehicle.id,
+            ...SCHEDULE,
             status: "PLANNED",
           }),
         ),
@@ -318,7 +322,12 @@ describe("tenant isolation", () => {
       run: (a) =>
         dispatches.createDispatch(
           PREV,
-          form({ routeId: a.route.id, driverId: a.driver.id, vehicleId: a.vehicle.id }),
+          form({
+            routeId: a.route.id,
+            driverId: a.driver.id,
+            vehicleId: a.vehicle.id,
+            ...SCHEDULE,
+          }),
         ),
     },
     { name: "delete A's dispatch", run: (a) => dispatches.deleteDispatch(a.dispatch.id, PREV) },
