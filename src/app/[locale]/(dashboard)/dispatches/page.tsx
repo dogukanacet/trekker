@@ -11,7 +11,10 @@ import {
   getDispatchRows,
   type DispatchFilterParams,
 } from "@/app/[locale]/(dashboard)/dispatches/query";
-import type { Vehicle, Driver, Route, Depot } from "@/generated/prisma/client";
+import type { Driver, Depot } from "@/generated/prisma/client";
+import { calculateRouteSummary } from "@/lib/route-distance";
+import { suggestDurationMinutes } from "@/lib/dispatch-schedule";
+import type { RouteOption, VehicleOption } from "@/app/[locale]/(dashboard)/dispatches/options";
 
 const DispatchesPage = async ({
   searchParams,
@@ -54,14 +57,20 @@ const DispatchesPage = async ({
   const [vehicleList, driverList, routeList, depotList, dispatchList, totalCount] =
     await Promise.all([
       canManage
-        ? prisma.vehicle.findMany({ where: { depot: { tenantId } } })
-        : Promise.resolve<Vehicle[]>([]),
+        ? prisma.vehicle.findMany({
+            where: { depot: { tenantId } },
+            include: { depot: { select: { timezone: true } } },
+          })
+        : Promise.resolve<VehicleOption[]>([]),
       canManage
         ? prisma.driver.findMany({ where: { depot: { tenantId } } })
         : Promise.resolve<Driver[]>([]),
       canManage
-        ? prisma.route.findMany({ where: { depot: { tenantId } } })
-        : Promise.resolve<Route[]>([]),
+        ? prisma.route.findMany({
+            where: { depot: { tenantId } },
+            include: { stops: { orderBy: { order: "asc" }, select: { lat: true, lng: true } } },
+          })
+        : Promise.resolve([]),
       canReadDepots
         ? prisma.depot.findMany({ where: { tenantId }, orderBy: { name: "asc" } })
         : Promise.resolve<Depot[]>([]),
@@ -69,6 +78,15 @@ const DispatchesPage = async ({
       prisma.dispatch.count({ where }),
     ]);
   const t = await getTranslations("Dispatches");
+
+  // The dialogs only need each route's suggested duration, not its stops.
+  const routeOptions: RouteOption[] = routeList.map(({ stops, ...route }) => ({
+    ...route,
+    suggestedMinutes: suggestDurationMinutes(
+      calculateRouteSummary(stops)?.estimatedDurationMinutes ?? null,
+      stops.length,
+    ),
+  }));
 
   return (
     <div className="space-y-6">
@@ -81,7 +99,7 @@ const DispatchesPage = async ({
           <AddDispatchDialog
             vehicleList={vehicleList}
             driverList={driverList}
-            routeList={routeList}
+            routeList={routeOptions}
           />
         )}
       </div>
@@ -89,7 +107,7 @@ const DispatchesPage = async ({
       <DispatchGrid
         vehicleList={vehicleList}
         driverList={driverList}
-        routeList={routeList}
+        routeList={routeOptions}
         depotList={depotList}
         dispatches={dispatchList}
         pagination={{ page, pageSize, totalCount }}

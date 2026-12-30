@@ -138,8 +138,13 @@ model Dispatch {
   routeId       String
   route         Route           @relation(fields: [routeId], references: [id])
   status        DispatchStatus  @default(PLANNED)
-  date          DateTime        @default(now())
+  date          DateTime        @default(now()) // Planned start.
+  // Planned end. The database default keeps inserts from a previous release valid during a deploy.
+  plannedEnd    DateTime        @default(dbgenerated("(CURRENT_TIMESTAMP + '02:00:00'::interval)"))
   statusHistory DispatchStatusHistory[]
+
+  @@index([driverId, date])
+  @@index([vehicleId, date])
 }
 
 model DispatchStatusHistory {

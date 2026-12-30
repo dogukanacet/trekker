@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import type { Vehicle, Driver, Route, Depot, Dispatch } from "@/generated/prisma/client";
+import type { Depot, Dispatch } from "@/generated/prisma/client";
+import type {
+  DriverOption,
+  RouteOption,
+  VehicleOption,
+} from "@/app/[locale]/(dashboard)/dispatches/options";
 import { dispatchStatusColors } from "@/lib/status-colors";
 import * as dispatchActions from "@/app/[locale]/(dashboard)/dispatches/actions";
 import { Button } from "@/components/ui/button";
@@ -23,7 +28,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { DataGrid, type GridColumn, type DataGridPagination } from "@/components/data-grid";
 import { DispatchDetailPanel } from "./DispatchDetailPanel";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
-import { formatDateTimeInTimezone } from "@/lib/depot-time";
+import { formatDateTimeRangeInTimezone } from "@/lib/depot-time";
 
 type DispatchRow = Dispatch & {
   vehicle?: { plate: string; depot?: { name: string; timezone: string } | null } | null;
@@ -42,9 +47,9 @@ const DispatchGrid = ({
   canChangeStatus,
 }: {
   dispatches: DispatchRow[];
-  vehicleList: Vehicle[];
-  driverList: Driver[];
-  routeList: Route[];
+  vehicleList: VehicleOption[];
+  driverList: DriverOption[];
+  routeList: RouteOption[];
   depotList: Depot[];
   pagination: DataGridPagination;
   canManage: boolean;
@@ -79,13 +84,15 @@ const DispatchGrid = ({
     { value: "CANCELLED", label: t("cancelled") },
   ];
 
-  // Date, time and a short zone name (e.g. "GMT+3") on the wall clock of the dispatch's depot,
-  // not of the viewer's browser. Rows from the export endpoint carry the date as an ISO string.
+  // Planned start and end with a short zone name (e.g. "GMT+3") on the wall clock of the dispatch's
+  // depot, not of the viewer's browser. Rows from the export endpoint carry dates as ISO strings.
   const formatDispatchDateTime = (row: DispatchRow) => {
     if (!row.date) return common("notAvailable");
     const date = new Date(row.date);
     const timezone = row.vehicle?.depot?.timezone;
-    return timezone ? formatDateTimeInTimezone(date, timezone, locale) : date.toLocaleString();
+    return timezone
+      ? formatDateTimeRangeInTimezone(date, new Date(row.plannedEnd), timezone, locale)
+      : date.toLocaleString();
   };
 
   // The tooltip shows the full time zone name (e.g. "Europe/Istanbul").
@@ -216,8 +223,8 @@ const DispatchGrid = ({
       colId: "date",
       header: t("date"),
       value: (row) => row.date,
-      // Wide enough for date, time and the zone name ("12/16/2026, 10:44 AM GMT+3").
-      minWidth: 220,
+      // Wide enough for a same-day range ("12/16/2026, 10:45 AM – 12:30 PM GMT+3").
+      minWidth: 310,
       // Same text in the export as on screen.
       exportValue: formatDispatchDateTime,
       filter: "dateRange",

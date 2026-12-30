@@ -58,11 +58,17 @@ function offsetMs(utcMs: number, timezone: string): number {
   return asIfUtc - Math.floor(utcMs / 1000) * 1000;
 }
 
-// UTC instant of 00:00 local time on the given calendar day. `day` may overflow (32 = next month).
-// The second pass corrects the guess when a DST change lies between the guess and the result.
-// A midnight that does not exist (a few zones skip 00:00 on DST days) resolves to the next valid instant.
-function localMidnightUtc(year: number, month: number, day: number, timezone: string): number {
-  const guess = Date.UTC(year, month - 1, day);
+// UTC instant of a local wall-clock time, given as minutes after 00:00 of the calendar day.
+// `day` may overflow (32 = next month). The second pass corrects the guess when a DST change lies
+// between the guess and the result. A time that does not exist (skipped by DST) resolves forward.
+function localTimeUtc(
+  year: number,
+  month: number,
+  day: number,
+  minutes: number,
+  timezone: string,
+): number {
+  const guess = Date.UTC(year, month - 1, day, 0, minutes);
   const first = offsetMs(guess, timezone);
   const candidate = guess - first;
   const second = offsetMs(candidate, timezone);
@@ -74,7 +80,7 @@ function localMidnightUtc(year: number, month: number, day: number, timezone: st
  * `day` may overflow (32 = the first of the next month), so "the day after" is simply day + 1.
  */
 export function getZonedDayStart(timezone: string, year: number, month: number, day: number): Date {
-  return new Date(localMidnightUtc(year, month, day, timezone));
+  return new Date(localTimeUtc(year, month, day, 0, timezone));
 }
 
 /**
@@ -91,6 +97,36 @@ export function getDayRange(
     start: getZonedDayStart(timezone, year, month, day + dayOffset),
     end: getZonedDayStart(timezone, year, month, day + dayOffset + 1),
   };
+}
+
+// The value format of <input type="datetime-local">, with a four digit year.
+const INPUT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+/**
+ * Reads a datetime-local value as wall-clock time in the given time zone.
+ * Returns null for anything that is not a real date and time (e.g. "2031-02-30T10:00").
+ */
+export function parseZonedInputValue(value: string, timezone: string): Date | null {
+  const match = INPUT_PATTERN.exec(value);
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  // Date.UTC rolls overflowing values over, so a round trip reveals impossible ones.
+  const check = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  if (check.toISOString().slice(0, 16) !== value) return null;
+  return new Date(localTimeUtc(year, month, day, hour * 60 + minute, timezone));
+}
+
+// The datetime-local value that shows the instant on the wall clock of the time zone.
+export function toZonedInputValue(date: Date, timezone: string): string {
+  const p = getZonedParts(date.getTime(), timezone);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
 export function formatDateInTimezone(date: Date, timezone: string, locale: string): string {
@@ -114,6 +150,37 @@ export function formatDateTimeInTimezone(date: Date, timezone: string, locale: s
     minute: "2-digit",
     timeZoneName: "short",
   }).format(date);
+}
+
+// "start – end" on the wall clock of the time zone; parts shared by both ends are printed once.
+export function formatDateTimeRangeInTimezone(
+  start: Date,
+  end: Date,
+  timezone: string,
+  locale: string,
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).formatRange(start, end);
+}
+
+export function formatTimeRangeInTimezone(
+  start: Date,
+  end: Date,
+  timezone: string,
+  locale: string,
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatRange(start, end);
 }
 
 export type DepotZone = { id: string; timezone: string };
