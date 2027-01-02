@@ -30,6 +30,15 @@ import {
 import { useBrowserTimezone } from "@/lib/use-browser-timezone";
 import type { BusySlot } from "@/lib/dispatch-rules";
 
+// Prefilled values, e.g. from the planning board cell that was clicked.
+export type NewDispatchDefaults = {
+  vehicleId?: string;
+  driverId?: string;
+  start?: string;
+  // Zone the prefilled start is meant in, until a vehicle is chosen.
+  timezone?: string;
+};
+
 type Options = {
   vehicleList: VehicleOption[];
   driverList: DriverOption[];
@@ -42,17 +51,38 @@ export function AddDispatchDialog(options: Options) {
   const t = useTranslations("Dispatches");
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <NewDispatchDialog {...options} open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button />}>
         <Plus className="h-4 w-4" />
         {t("add")}
       </DialogTrigger>
+    </NewDispatchDialog>
+  );
+}
+
+export function NewDispatchDialog({
+  open,
+  onOpenChange,
+  defaults,
+  children,
+  ...options
+}: Options & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  defaults?: NewDispatchDefaults;
+  children?: React.ReactNode;
+}) {
+  const t = useTranslations("Dispatches");
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {children}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("new")}</DialogTitle>
         </DialogHeader>
         {/* Mounted per opening, so fields and the action result start fresh every time. */}
-        <AddDispatchForm {...options} onAdded={() => setOpen(false)} />
+        <AddDispatchForm {...options} defaults={defaults} onAdded={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
@@ -63,8 +93,9 @@ function AddDispatchForm({
   driverList,
   routeList,
   busySlots,
+  defaults,
   onAdded,
-}: Options & { onAdded: () => void }) {
+}: Options & { defaults?: NewDispatchDefaults; onAdded: () => void }) {
   const t = useTranslations("Dispatches");
   const common = useTranslations("Common");
   const [actionState, formAction, isPending] = useActionState(dispatchActions.createDispatch, {
@@ -73,17 +104,17 @@ function AddDispatchForm({
   });
 
   // Controlled values: React resets uncontrolled form fields after an action, also on errors.
-  const [vehicleId, setVehicleId] = useState<string | null>(null);
-  const [driverId, setDriverId] = useState<string | null>(null);
+  const [vehicleId, setVehicleId] = useState<string | null>(defaults?.vehicleId ?? null);
+  const [driverId, setDriverId] = useState<string | null>(defaults?.driverId ?? null);
   const [routeId, setRouteId] = useState<string | null>(null);
   // null = not edited by the user yet, so the suggestion applies.
-  const [startInput, setStartInput] = useState<string | null>(null);
+  const [startInput, setStartInput] = useState<string | null>(defaults?.start ?? null);
   const [endInput, setEndInput] = useState<string | null>(null);
   const [openedAt] = useState(() => nextQuarterHour());
   const browserTimezone = useBrowserTimezone();
 
   const timezone = vehicleList.find((v) => v.id === vehicleId)?.depot.timezone;
-  const zone = timezone ?? browserTimezone ?? "UTC";
+  const zone = timezone ?? defaults?.timezone ?? browserTimezone ?? "UTC";
   const duration =
     routeList.find((r) => r.id === routeId)?.suggestedMinutes ?? DEFAULT_DURATION_MINUTES;
   const start = startInput ?? toZonedInputValue(openedAt, zone);

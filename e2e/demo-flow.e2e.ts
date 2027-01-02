@@ -3,7 +3,14 @@ import { findSeriousA11yViolations } from "./helpers/a11y";
 
 type Role = "Admin" | "Dispatcher" | "Driver";
 
-const ADMIN_PAGES = ["/en", "/en/vehicles", "/en/dispatches", "/en/users", "/en/audit-log"];
+const ADMIN_PAGES = [
+  "/en",
+  "/en/vehicles",
+  "/en/dispatches",
+  "/en/planning",
+  "/en/users",
+  "/en/audit-log",
+];
 // Plates in a fresh demo tenant are random "34 AB 123" values, so this one can never collide.
 const E2E_PLATE = "34 E2E 001";
 
@@ -195,6 +202,23 @@ test("changing a depot's time zone changes how its dispatch dates are shown", as
   await expect(rows.first()).toBeVisible();
   await expect(rows.filter({ hasText: /\b(EST|GMT-5)\b/ }).first()).toBeVisible();
   await expect(rows.filter({ hasText: /GMT\+3/ }).first()).toBeVisible();
+});
+
+test("the planning board opens a prefilled dispatch form from a cell", async () => {
+  await page.goto("/en/planning");
+  // A later week has free cells whatever the seeded data looks like today.
+  await page.getByRole("link", { name: "Next week" }).click();
+  await page.waitForURL(/week=/);
+  const add = page.getByRole("button", { name: /^New dispatch for/ }).first();
+  const label = (await add.getAttribute("aria-label")) ?? "";
+  const driver = label.replace(/^New dispatch for (.+) on .+$/, "$1");
+  await add.click();
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("#driverId")).toContainText(driver);
+  await expect(dialog.locator("#start")).toHaveValue(/T09:00$/);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });
 
 test("a status change in one tab shows up live in another tab", async () => {

@@ -3,23 +3,27 @@ import { NextResponse } from "next/server";
 import createMiddleware from "next-intl/middleware";
 import { authConfig } from "@/lib/auth.config";
 import { routing } from "@/i18n/routing";
-import { hasPermission, type Resource } from "@/lib/permissions";
+import { hasPermission, type Action, type Resource } from "@/lib/permissions";
 
 const { auth } = NextAuth(authConfig);
 const intlMiddleware = createMiddleware(routing);
 
-const routeResources: Record<string, Resource> = {
+// The permission a page needs; "read" unless stated otherwise.
+const routeResources: Record<string, Resource | [Resource, Action]> = {
   "/depots": "depots",
   "/vehicles": "vehicles",
   "/drivers": "drivers",
   "/routes": "routes",
   "/dispatches": "dispatches",
   "/users": "users",
+  "/planning": ["dispatches", "update"],
 };
 
-function getResourceForPath(pathname: string): Resource | null {
+function getPermissionForPath(pathname: string): [Resource, Action] | null {
   const firstSegment = "/" + (pathname.split("/")[1] ?? "");
-  return routeResources[firstSegment] ?? null;
+  const entry = routeResources[firstSegment];
+  if (!entry) return null;
+  return Array.isArray(entry) ? entry : [entry, "read"];
 }
 
 function stripLocale(pathname: string): string {
@@ -60,8 +64,8 @@ export default auth((req) => {
   }
 
   if (isLoggedIn && !isPublicRoute) {
-    const resource = getResourceForPath(pathWithoutLocale);
-    if (resource && !hasPermission(req.auth?.user?.role, resource, "read")) {
+    const required = getPermissionForPath(pathWithoutLocale);
+    if (required && !hasPermission(req.auth?.user?.role, ...required)) {
       return NextResponse.redirect(new URL(`/${locale}`, req.url));
     }
   }

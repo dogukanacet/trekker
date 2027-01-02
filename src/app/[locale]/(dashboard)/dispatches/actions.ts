@@ -162,6 +162,7 @@ export const createDispatch = async (
 
   const locale = await getLocale();
   revalidatePath(`/${locale}/dispatches`);
+  revalidatePath(`/${locale}/planning`);
 
   return { error: null, success: true };
 };
@@ -326,6 +327,7 @@ export const updateDispatch = async (
 
   const locale = await getLocale();
   revalidatePath(`/${locale}/dispatches`);
+  revalidatePath(`/${locale}/planning`);
 
   return { error: null, success: true };
 };
@@ -380,6 +382,7 @@ export const deleteDispatch = async (
 
   const locale = await getLocale();
   revalidatePath(`/${locale}/dispatches`);
+  revalidatePath(`/${locale}/planning`);
 
   return { error: null, success: true };
 };
@@ -519,6 +522,7 @@ export const advanceDispatchStatus = async (
 
   const locale = await getLocale();
   revalidatePath(`/${locale}/dispatches`);
+  revalidatePath(`/${locale}/planning`);
   revalidatePath(`/${locale}`);
 
   return { error: null, success: true };

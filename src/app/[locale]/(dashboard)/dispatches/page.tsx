@@ -11,11 +11,11 @@ import {
   getDispatchRows,
   type DispatchFilterParams,
 } from "@/app/[locale]/(dashboard)/dispatches/query";
-import type { Driver, Depot } from "@/generated/prisma/client";
-import { calculateRouteSummary } from "@/lib/route-distance";
-import { suggestDurationMinutes } from "@/lib/dispatch-schedule";
-import { ACTIVE_STATUSES, type BusySlot } from "@/lib/dispatch-rules";
-import type { RouteOption, VehicleOption } from "@/app/[locale]/(dashboard)/dispatches/options";
+import type { Depot } from "@/generated/prisma/client";
+import {
+  getDispatchDialogData,
+  type DispatchDialogData,
+} from "@/app/[locale]/(dashboard)/dispatches/dialog-data";
 
 const DispatchesPage = async ({
   searchParams,
@@ -55,53 +55,23 @@ const DispatchesPage = async ({
   // Built once: the date filter reads the tenant's depots, and rows and count must use the same filter.
   const where = await buildDispatchWhere(params, scope);
 
-  // Recently ended ones are included so that entering a slightly past time still shows conflicts.
-  // The server checks every booking again, whatever the dialogs show.
-  const busySince = new Date(Date.now() - 48 * 60 * 60 * 1000);
+  const noDialogData: DispatchDialogData = {
+    vehicleList: [],
+    driverList: [],
+    routeList: [],
+    busySlots: [],
+  };
 
-  const [vehicleList, driverList, routeList, depotList, dispatchList, totalCount, busySlots] =
-    await Promise.all([
-      canManage
-        ? prisma.vehicle.findMany({
-            where: { depot: { tenantId } },
-            include: { depot: { select: { timezone: true } } },
-          })
-        : Promise.resolve<VehicleOption[]>([]),
-      canManage
-        ? prisma.driver.findMany({ where: { depot: { tenantId } } })
-        : Promise.resolve<Driver[]>([]),
-      canManage
-        ? prisma.route.findMany({
-            where: { depot: { tenantId } },
-            include: { stops: { orderBy: { order: "asc" }, select: { lat: true, lng: true } } },
-          })
-        : Promise.resolve([]),
-      canReadDepots
-        ? prisma.depot.findMany({ where: { tenantId }, orderBy: { name: "asc" } })
-        : Promise.resolve<Depot[]>([]),
-      getDispatchRows(params, scope, { skip, take }, where),
-      prisma.dispatch.count({ where }),
-      canManage
-        ? prisma.dispatch.findMany({
-            where: {
-              vehicle: { depot: { tenantId } },
-              status: { in: [...ACTIVE_STATUSES] },
-              plannedEnd: { gte: busySince },
-            },
-            select: { id: true, vehicleId: true, driverId: true, date: true, plannedEnd: true },
-          })
-        : Promise.resolve<BusySlot[]>([]),
-    ]);
+  const [dialogData, depotList, dispatchList, totalCount] = await Promise.all([
+    canManage ? getDispatchDialogData(tenantId) : noDialogData,
+    canReadDepots
+      ? prisma.depot.findMany({ where: { tenantId }, orderBy: { name: "asc" } })
+      : Promise.resolve<Depot[]>([]),
+    getDispatchRows(params, scope, { skip, take }, where),
+    prisma.dispatch.count({ where }),
+  ]);
+  const { vehicleList, driverList, routeList, busySlots } = dialogData;
   const t = await getTranslations("Dispatches");
-
-  // The dialogs only need each route's suggested duration, not its stops.
-  const routeOptions: RouteOption[] = routeList.map(({ stops, ...route }) => ({
-    ...route,
-    suggestedMinutes: suggestDurationMinutes(
-      calculateRouteSummary(stops)?.estimatedDurationMinutes ?? null,
-      stops.length,
-    ),
-  }));
 
   return (
     <div className="space-y-6">
@@ -114,7 +84,7 @@ const DispatchesPage = async ({
           <AddDispatchDialog
             vehicleList={vehicleList}
             driverList={driverList}
-            routeList={routeOptions}
+            routeList={routeList}
             busySlots={busySlots}
           />
         )}
@@ -123,7 +93,7 @@ const DispatchesPage = async ({
       <DispatchGrid
         vehicleList={vehicleList}
         driverList={driverList}
-        routeList={routeOptions}
+        routeList={routeList}
         busySlots={busySlots}
         depotList={depotList}
         dispatches={dispatchList}
