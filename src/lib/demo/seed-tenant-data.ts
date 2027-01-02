@@ -289,11 +289,16 @@ export async function seedTenantData(
   }> = [];
   const history: Array<{ dispatchId: string; status: DispatchStatus; changedAt: Date }> = [];
 
-  // Planned and running dispatches must satisfy the same assignment rules as the app enforces.
+  // The seed follows the assignment rules the app enforces, and never starts work in the future.
   const busy: BusySlot[] = [];
   const pickAssignment = () => {
     const group = faker.helpers.arrayElement(groups);
-    const { date, status } = pickSchedule(timezone);
+    const { date, status: picked } = pickSchedule(timezone);
+    // Nothing can be running or finished before it has started.
+    const status: DispatchStatus =
+      date.getTime() > Date.now() && (picked === "IN_PROGRESS" || picked === "COMPLETED")
+        ? "PLANNED"
+        : picked;
     return {
       date,
       status,
@@ -304,14 +309,19 @@ export async function seedTenantData(
     };
   };
   const isAllowed = (pick: ReturnType<typeof pickAssignment>) => {
+    // Only cancelled ones may overlap: on the planning board even finished work must not collide.
+    if (pick.status === "CANCELLED") return true;
+    if (
+      findBusySlot(busy, { vehicleId: pick.vehicle.id }, pick) ||
+      findBusySlot(busy, { driverId: pick.driver.id }, pick)
+    ) {
+      return false;
+    }
     if (!isActiveStatus(pick.status)) return true;
     // A running or overdue dispatch is also checked against today, like starting it would be.
     const lastDay = lastDayOf(new Date(Math.max(pick.plannedEnd.getTime(), Date.now())), timezone);
     return (
-      !driverDocumentProblem(pick.driver, lastDay) &&
-      !vehicleDocumentProblem(pick.vehicle, lastDay) &&
-      !findBusySlot(busy, { vehicleId: pick.vehicle.id }, pick) &&
-      !findBusySlot(busy, { driverId: pick.driver.id }, pick)
+      !driverDocumentProblem(pick.driver, lastDay) && !vehicleDocumentProblem(pick.vehicle, lastDay)
     );
   };
 
@@ -326,7 +336,7 @@ export async function seedTenantData(
       const id = randomUUID();
       const assignment = { vehicleId: pick.vehicle.id, driverId: pick.driver.id };
       dispatches.push({ id, ...assignment, routeId, date, plannedEnd, status });
-      if (isActiveStatus(status)) busy.push({ id, ...assignment, date, plannedEnd });
+      if (status !== "CANCELLED") busy.push({ id, ...assignment, date, plannedEnd });
       for (const entry of buildHistory(date, status)) {
         history.push({ dispatchId: id, ...entry });
       }

@@ -193,7 +193,7 @@ describe("assignment rules", () => {
 });
 
 describe("demo data", () => {
-  it("has no live dispatch that breaks the rules", async () => {
+  it("has no overlapping bookings and nothing running before its start", async () => {
     const tenant = await prisma.tenant.create({ data: { name: `itest-rules-seed-${RUN}` } });
     tenantIds.push(tenant.id);
     await prisma.$transaction((tx) => seedTenantData(tx, tenant.id, DEMO_COUNTS), {
@@ -201,7 +201,7 @@ describe("demo data", () => {
     });
 
     const live = await prisma.dispatch.findMany({
-      where: { vehicle: { tenantId: tenant.id }, status: { in: ["PLANNED", "IN_PROGRESS"] } },
+      where: { vehicle: { tenantId: tenant.id }, status: { not: "CANCELLED" } },
       include: { vehicle: true, driver: true },
     });
     for (const a of live) {
@@ -209,7 +209,10 @@ describe("demo data", () => {
         if (a.id === b.id || (a.vehicleId !== b.vehicleId && a.driverId !== b.driverId)) continue;
         expect(a.date < b.plannedEnd && a.plannedEnd > b.date).toBe(false);
       }
-      expect(a.driver.licenseUntil >= new Date(new Date().toISOString().slice(0, 10))).toBe(true);
+      if (a.status !== "PLANNED") expect(a.date.getTime()).toBeLessThanOrEqual(Date.now());
+      if (a.status !== "COMPLETED") {
+        expect(a.driver.licenseUntil >= new Date(new Date().toISOString().slice(0, 10))).toBe(true);
+      }
     }
   });
 });
