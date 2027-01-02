@@ -11,6 +11,13 @@ import { NEXT_DISPATCH_STATUS } from "@/lib/dispatch-status";
 import { getStartWindow } from "@/lib/dispatch-start";
 import { MAX_DURATION_HOURS, parseSchedule } from "@/lib/dispatch-schedule";
 import { toZonedInputValue } from "@/lib/depot-time";
+import { isActiveStatus, lastDayOf } from "@/lib/dispatch-rules";
+import {
+  assignmentProblemParams,
+  findAssignmentProblem,
+  findDocumentProblem,
+  type AssignmentProblem,
+} from "@/lib/dispatch-assignment";
 import { diffRecords } from "@/lib/audit/diff";
 import { writeAudit } from "@/lib/audit/write";
 import { publishDispatchEvent } from "@/lib/realtime/dispatch-events";
@@ -36,6 +43,10 @@ const auditTime = (value: Date, timezone: string) =>
   `${toZonedInputValue(value, timezone).replace("T", " ")} (${timezone})`;
 
 const withZone = { depot: { select: { timezone: true } } };
+
+// Documents must still be valid when the work happens: today for a late start, otherwise the planned end.
+const startDay = (plannedEnd: Date, timezone: string) =>
+  lastDayOf(new Date(Math.max(plannedEnd.getTime(), Date.now())), timezone);
 
 const readField = (data: FormData, name: string) => {
   const value = data.get(name);
@@ -94,7 +105,10 @@ export const createDispatch = async (
     return { error: t(schedule.error, { hours: MAX_DURATION_HOURS }), success: false };
   }
 
-  const created = await prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx) => {
+    const problem = await findAssignmentProblem(tx, { vehicle, driver, route }, schedule, timezone);
+    if (problem) return { problem };
+
     const dispatch = await tx.dispatch.create({
       data: {
         routeId: validationResult.data.routeId,
@@ -130,8 +144,14 @@ export const createDispatch = async (
         },
       ),
     });
-    return dispatch;
+    return { dispatch };
   });
+
+  if (outcome.problem) {
+    const params = assignmentProblemParams(outcome.problem, timezone, await getLocale());
+    return { error: t(outcome.problem.code, params), success: false };
+  }
+  const created = outcome.dispatch;
 
   await publishDispatchEvent(tenantId, {
     type: "created",
@@ -232,7 +252,35 @@ export const updateDispatch = async (
   // A save that only moved the status is logged as STATUS_CHANGE, anything else as UPDATE.
   const onlyStatus = changes !== null && Object.keys(changes).length === 1 && "status" in changes;
 
-  await prisma.$transaction(async (tx) => {
+  // The rules apply when the assignment or time of a live dispatch changes, or it becomes live again.
+  // Untouched or closed dispatches can always be saved, so older data can still be cancelled.
+  const nextStatus = validationResult.data.status;
+  const assignmentChanged =
+    currentDispatch.vehicleId !== vehicle.id ||
+    currentDispatch.driverId !== driver.id ||
+    currentDispatch.routeId !== route.id ||
+    currentDispatch.date.getTime() !== schedule.date.getTime() ||
+    currentDispatch.plannedEnd.getTime() !== schedule.plannedEnd.getTime();
+  const mustCheckAssignment =
+    isActiveStatus(nextStatus) && (assignmentChanged || !isActiveStatus(currentDispatch.status));
+  const starting = nextStatus === "IN_PROGRESS" && currentDispatch.status !== "IN_PROGRESS";
+
+  const problem = await prisma.$transaction(async (tx): Promise<AssignmentProblem | null> => {
+    const found =
+      (mustCheckAssignment
+        ? await findAssignmentProblem(
+            tx,
+            { vehicle, driver, route },
+            schedule,
+            timezone,
+            dispatchId,
+          )
+        : null) ??
+      (starting
+        ? findDocumentProblem({ vehicle, driver }, startDay(schedule.plannedEnd, timezone))
+        : null);
+    if (found) return found;
+
     await tx.dispatch.update({
       where: { id: dispatchId },
       data: {
@@ -260,7 +308,13 @@ export const updateDispatch = async (
       resourceLabel: dispatchLabel(route.name, vehicle.plate),
       changes,
     });
+    return null;
   });
+
+  if (problem) {
+    const params = assignmentProblemParams(problem, timezone, await getLocale());
+    return { error: t(problem.code, params), success: false };
+  }
 
   await publishDispatchEvent(tenantId, {
     type: statusChanged ? "status" : "updated",
@@ -385,7 +439,12 @@ export const advanceDispatchStatus = async (
         // An empty string never matches, so a driver without a linked Driver record finds nothing.
         ...(role === "DRIVER" ? { driverId: driverId ?? "" } : {}),
       },
-      select: { date: true, vehicle: { select: { depot: { select: { timezone: true } } } } },
+      select: {
+        date: true,
+        plannedEnd: true,
+        driver: true,
+        vehicle: { include: { depot: { select: { timezone: true } } } },
+      },
     });
     if (!current) return { kind: "conflict" as const };
 
@@ -395,6 +454,12 @@ export const advanceDispatchStatus = async (
       !getStartWindow(current.date, current.vehicle.depot.timezone).allowed
     ) {
       return { kind: "tooEarly" as const };
+    }
+
+    const timezone = current.vehicle.depot.timezone;
+    if (parsedStatus.data === "PLANNED") {
+      const problem = findDocumentProblem(current, startDay(current.plannedEnd, timezone));
+      if (problem) return { kind: "blocked" as const, problem, timezone };
     }
 
     // Compare-and-swap: only updates if the dispatch still has the status the user saw and the date
@@ -433,6 +498,11 @@ export const advanceDispatchStatus = async (
     return { kind: "updated" as const, driverId: info?.driverId ?? "" };
   });
 
+  if (outcome.kind === "blocked") {
+    const { problem, timezone } = outcome;
+    const params = assignmentProblemParams(problem, timezone, await getLocale());
+    return { error: t(problem.code, params), success: false };
+  }
   if (outcome.kind === "tooEarly") {
     return { error: t("dispatchTooEarly"), success: false };
   }

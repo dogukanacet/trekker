@@ -104,6 +104,11 @@
     "Dispatches.start": "Planned start",
     "Dispatches.end": "Planned end",
     "Dispatches.timezoneHint": "Times are in the depot's time zone ({timezone}).",
+    "Dispatches.unavailable.otherDepot": "Different depot",
+    "Dispatches.unavailable.busy": "Booked at this time",
+    "Dispatches.unavailable.licenseExpired": "License expired",
+    "Dispatches.unavailable.insuranceExpired": "Insurance expired",
+    "Dispatches.unavailable.inspectionExpired": "Inspection expired",
     "Dispatches.deleteDescription": "This dispatch record will be permanently deleted. This action cannot be undone.",
     "Dispatches.deleteTitle": "Delete dispatch",
     "Dispatches.deleted": "Dispatch deleted",
@@ -484,7 +489,13 @@
     "Errors.dispatchTooEarly": "This dispatch is planned for a later day and cannot be started yet.",
     "Errors.scheduleRequired": "Enter a valid planned start and end.",
     "Errors.scheduleEndBeforeStart": "The planned end must be after the planned start.",
-    "Errors.scheduleTooLong": "A dispatch can't be longer than {hours} hours."
+    "Errors.scheduleTooLong": "A dispatch can't be longer than {hours} hours.",
+    "Errors.depotMismatch": "Vehicle, driver and route must belong to the same depot.",
+    "Errors.vehicleBusy": "{name} is already booked: {time}.",
+    "Errors.driverBusy": "{name} is already booked: {time}.",
+    "Errors.licenseExpired": "The license of {name} is only valid until {date}.",
+    "Errors.insuranceExpired": "The insurance of {name} is only valid until {date}.",
+    "Errors.inspectionExpired": "The inspection of {name} is only valid until {date}."
   },
   "tr": {
     "Auth.activateAccountDescription": "Trekker'a hoş geldin! Devam etmek için bir şifre belirle.",
@@ -591,6 +602,11 @@
     "Dispatches.start": "Planlanan başlangıç",
     "Dispatches.end": "Planlanan bitiş",
     "Dispatches.timezoneHint": "Saatler deponun saat dilimindedir ({timezone}).",
+    "Dispatches.unavailable.otherDepot": "Farklı depo",
+    "Dispatches.unavailable.busy": "Bu saatte dolu",
+    "Dispatches.unavailable.licenseExpired": "Ehliyet süresi dolmuş",
+    "Dispatches.unavailable.insuranceExpired": "Sigorta süresi dolmuş",
+    "Dispatches.unavailable.inspectionExpired": "Muayene süresi dolmuş",
     "Dispatches.deleteDescription": "Bu sevkiyat kaydı kalıcı olarak silinecek. Bu işlem geri alınamaz.",
     "Dispatches.deleteTitle": "Sevkiyatı sil",
     "Dispatches.deleted": "Sevkiyat silindi",
@@ -971,6 +987,12 @@
     "Errors.dispatchTooEarly": "Bu sevkiyat daha ileri bir gün için planlandı, henüz başlatılamaz.",
     "Errors.scheduleRequired": "Geçerli bir başlangıç ve bitiş zamanı girin.",
     "Errors.scheduleEndBeforeStart": "Planlanan bitiş, başlangıçtan sonra olmalı.",
-    "Errors.scheduleTooLong": "Bir sevkiyat {hours} saatten uzun olamaz."
+    "Errors.scheduleTooLong": "Bir sevkiyat {hours} saatten uzun olamaz.",
+    "Errors.depotMismatch": "Araç, sürücü ve rota aynı depoya ait olmalı.",
+    "Errors.vehicleBusy": "{name} bu saatlerde dolu: {time}.",
+    "Errors.driverBusy": "{name} bu saatlerde dolu: {time}.",
+    "Errors.licenseExpired": "{name} adlı sürücünün ehliyeti yalnızca {date} tarihine kadar geçerli.",
+    "Errors.insuranceExpired": "{name} plakalı aracın sigortası yalnızca {date} tarihine kadar geçerli.",
+    "Errors.inspectionExpired": "{name} plakalı aracın muayenesi yalnızca {date} tarihine kadar geçerli."
   }
 }

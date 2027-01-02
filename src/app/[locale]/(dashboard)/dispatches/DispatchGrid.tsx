@@ -29,6 +29,7 @@ import { DataGrid, type GridColumn, type DataGridPagination } from "@/components
 import { DispatchDetailPanel } from "./DispatchDetailPanel";
 import { LiveDispatchUpdates } from "@/components/live-dispatch-updates";
 import { formatDateTimeRangeInTimezone } from "@/lib/depot-time";
+import type { BusySlot } from "@/lib/dispatch-rules";
 
 type DispatchRow = Dispatch & {
   vehicle?: { plate: string; depot?: { name: string; timezone: string } | null } | null;
@@ -41,6 +42,7 @@ const DispatchGrid = ({
   vehicleList,
   driverList,
   routeList,
+  busySlots,
   depotList,
   pagination,
   canManage,
@@ -50,6 +52,7 @@ const DispatchGrid = ({
   vehicleList: VehicleOption[];
   driverList: DriverOption[];
   routeList: RouteOption[];
+  busySlots: BusySlot[];
   depotList: Depot[];
   pagination: DataGridPagination;
   canManage: boolean;
@@ -262,6 +265,7 @@ const DispatchGrid = ({
           vehicleList={vehicleList}
           driverList={driverList}
           routeList={routeList}
+          busySlots={busySlots}
         />
       )}
 
