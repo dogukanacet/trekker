@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import * as dispatchActions from "@/app/[locale]/(dashboard)/dispatches/actions";
+import { AssignmentFields } from "@/app/[locale]/(dashboard)/dispatches/AssignmentFields";
 import { ScheduleFields } from "@/app/[locale]/(dashboard)/dispatches/ScheduleFields";
 import type {
   DriverOption,
@@ -17,14 +18,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -35,11 +28,13 @@ import {
   nextQuarterHour,
 } from "@/lib/dispatch-schedule";
 import { useBrowserTimezone } from "@/lib/use-browser-timezone";
+import type { BusySlot } from "@/lib/dispatch-rules";
 
 type Options = {
   vehicleList: VehicleOption[];
   driverList: DriverOption[];
   routeList: RouteOption[];
+  busySlots: BusySlot[];
 };
 
 export function AddDispatchDialog(options: Options) {
@@ -67,6 +62,7 @@ function AddDispatchForm({
   vehicleList,
   driverList,
   routeList,
+  busySlots,
   onAdded,
 }: Options & { onAdded: () => void }) {
   const t = useTranslations("Dispatches");
@@ -102,70 +98,27 @@ function AddDispatchForm({
 
   return (
     <form action={formAction} className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="vehicleId">{t("vehicle")}</Label>
-        <Select name="vehicleId" required value={vehicleId} onValueChange={setVehicleId}>
-          <SelectTrigger id="vehicleId">
-            <SelectValue>
-              {(value: string | null) => {
-                const vehicle = vehicleList.find((v) => v.id === value);
-                return vehicle ? `${vehicle.plate} — ${vehicle.model ?? ""}` : t("selectVehicle");
-              }}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {vehicleList.map((vehicle) => (
-              <SelectItem key={vehicle.id} value={vehicle.id}>
-                {vehicle.plate} — {vehicle.model ?? "—"}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="driverId">{t("driver")}</Label>
-        <Select name="driverId" required value={driverId} onValueChange={setDriverId}>
-          <SelectTrigger id="driverId">
-            <SelectValue>
-              {(value: string | null) =>
-                value ? driverList.find((d) => d.id === value)?.fullName : t("selectDriver")
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {driverList.map((driver) => (
-              <SelectItem key={driver.id} value={driver.id}>
-                {driver.fullName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="routeId">{t("route")}</Label>
-        <Select name="routeId" required value={routeId} onValueChange={setRouteId}>
-          <SelectTrigger id="routeId">
-            <SelectValue>
-              {(value: string | null) =>
-                value ? routeList.find((r) => r.id === value)?.name : t("selectRoute")
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {routeList.map((route) => (
-              <SelectItem key={route.id} value={route.id}>
-                {route.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
       <ScheduleFields
         timezone={timezone}
         start={start}
         end={end}
         onStartChange={setStartInput}
         onEndChange={setEndInput}
+      />
+      <AssignmentFields
+        vehicleList={vehicleList}
+        driverList={driverList}
+        routeList={routeList}
+        busySlots={busySlots}
+        start={start}
+        end={end}
+        zone={zone}
+        vehicleId={vehicleId}
+        driverId={driverId}
+        routeId={routeId}
+        onVehicleChange={setVehicleId}
+        onDriverChange={setDriverId}
+        onRouteChange={setRouteId}
       />
       {actionState.error && <p className="text-sm text-destructive">{actionState.error}</p>}
       <DialogFooter>

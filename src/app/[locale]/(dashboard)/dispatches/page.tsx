@@ -14,6 +14,7 @@ import {
 import type { Driver, Depot } from "@/generated/prisma/client";
 import { calculateRouteSummary } from "@/lib/route-distance";
 import { suggestDurationMinutes } from "@/lib/dispatch-schedule";
+import { ACTIVE_STATUSES, type BusySlot } from "@/lib/dispatch-rules";
 import type { RouteOption, VehicleOption } from "@/app/[locale]/(dashboard)/dispatches/options";
 
 const DispatchesPage = async ({
@@ -54,7 +55,11 @@ const DispatchesPage = async ({
   // Built once: the date filter reads the tenant's depots, and rows and count must use the same filter.
   const where = await buildDispatchWhere(params, scope);
 
-  const [vehicleList, driverList, routeList, depotList, dispatchList, totalCount] =
+  // Recently ended ones are included so that entering a slightly past time still shows conflicts.
+  // The server checks every booking again, whatever the dialogs show.
+  const busySince = new Date(Date.now() - 48 * 60 * 60 * 1000);
+
+  const [vehicleList, driverList, routeList, depotList, dispatchList, totalCount, busySlots] =
     await Promise.all([
       canManage
         ? prisma.vehicle.findMany({
@@ -76,6 +81,16 @@ const DispatchesPage = async ({
         : Promise.resolve<Depot[]>([]),
       getDispatchRows(params, scope, { skip, take }, where),
       prisma.dispatch.count({ where }),
+      canManage
+        ? prisma.dispatch.findMany({
+            where: {
+              vehicle: { depot: { tenantId } },
+              status: { in: [...ACTIVE_STATUSES] },
+              plannedEnd: { gte: busySince },
+            },
+            select: { id: true, vehicleId: true, driverId: true, date: true, plannedEnd: true },
+          })
+        : Promise.resolve<BusySlot[]>([]),
     ]);
   const t = await getTranslations("Dispatches");
 
@@ -100,6 +115,7 @@ const DispatchesPage = async ({
             vehicleList={vehicleList}
             driverList={driverList}
             routeList={routeOptions}
+            busySlots={busySlots}
           />
         )}
       </div>
@@ -108,6 +124,7 @@ const DispatchesPage = async ({
         vehicleList={vehicleList}
         driverList={driverList}
         routeList={routeOptions}
+        busySlots={busySlots}
         depotList={depotList}
         dispatches={dispatchList}
         pagination={{ page, pageSize, totalCount }}

@@ -2,6 +2,14 @@ import { randomUUID } from "node:crypto";
 import { fakerEN as faker } from "@faker-js/faker";
 import type { DispatchStatus, Prisma } from "@/generated/prisma/client";
 import { DEFAULT_TIMEZONE, getDayRange } from "@/lib/depot-time";
+import {
+  driverDocumentProblem,
+  findBusySlot,
+  isActiveStatus,
+  lastDayOf,
+  vehicleDocumentProblem,
+  type BusySlot,
+} from "@/lib/dispatch-rules";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -281,20 +289,44 @@ export async function seedTenantData(
   }> = [];
   const history: Array<{ dispatchId: string; status: DispatchStatus; changedAt: Date }> = [];
 
+  // Planned and running dispatches must satisfy the same assignment rules as the app enforces.
+  const busy: BusySlot[] = [];
+  const pickAssignment = () => {
+    const group = faker.helpers.arrayElement(groups);
+    const { date, status } = pickSchedule(timezone);
+    return {
+      date,
+      status,
+      plannedEnd: new Date(date.getTime() + faker.number.int({ min: 1, max: 4 }) * HOUR_MS),
+      vehicle: faker.helpers.arrayElement(group.vehicles),
+      driver: faker.helpers.arrayElement(group.drivers),
+      routeId: faker.helpers.arrayElement(group.routes).id,
+    };
+  };
+  const isAllowed = (pick: ReturnType<typeof pickAssignment>) => {
+    if (!isActiveStatus(pick.status)) return true;
+    // A running or overdue dispatch is also checked against today, like starting it would be.
+    const lastDay = lastDayOf(new Date(Math.max(pick.plannedEnd.getTime(), Date.now())), timezone);
+    return (
+      !driverDocumentProblem(pick.driver, lastDay) &&
+      !vehicleDocumentProblem(pick.vehicle, lastDay) &&
+      !findBusySlot(busy, { vehicleId: pick.vehicle.id }, pick) &&
+      !findBusySlot(busy, { driverId: pick.driver.id }, pick)
+    );
+  };
+
   if (groups.length > 0) {
     for (let i = 0; i < counts.dispatches; i++) {
-      const group = faker.helpers.arrayElement(groups);
-      const { date, status } = pickSchedule(timezone);
+      let pick = pickAssignment();
+      for (let attempt = 0; attempt < 50 && !isAllowed(pick); attempt++) pick = pickAssignment();
+      // Large seeds can run out of free slots; those rows are recorded as cancelled.
+      const status: DispatchStatus = isAllowed(pick) ? pick.status : "CANCELLED";
+
+      const { date, plannedEnd, routeId } = pick;
       const id = randomUUID();
-      dispatches.push({
-        id,
-        vehicleId: faker.helpers.arrayElement(group.vehicles).id,
-        driverId: faker.helpers.arrayElement(group.drivers).id,
-        routeId: faker.helpers.arrayElement(group.routes).id,
-        date,
-        plannedEnd: new Date(date.getTime() + faker.number.int({ min: 1, max: 4 }) * HOUR_MS),
-        status,
-      });
+      const assignment = { vehicleId: pick.vehicle.id, driverId: pick.driver.id };
+      dispatches.push({ id, ...assignment, routeId, date, plannedEnd, status });
+      if (isActiveStatus(status)) busy.push({ id, ...assignment, date, plannedEnd });
       for (const entry of buildHistory(date, status)) {
         history.push({ dispatchId: id, ...entry });
       }
